@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de recargas</title>
+<meta name="description" content="Painel para acompanhar a recarga de movimentos e habilidades numa sessão de RPG de mesa. Botões de Turno, Esquiva e Ataque somam pontos a todos os movimentos que carregam com aquele gatilho, com cargas acumuladas, usos, duração, ajuste manual e restauração ao padrão. Parece um HUD de combate com cartões de habilidade e barras de cooldown.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: HUD de combate, direto, rápido de clicar no meio da luta
+   IDEA: a ficha de habilidades de um jogo de luta — cartões com barra de cooldown
+   PICTURE: a grade de cartões é a própria imagem; barra carregando, brilho quando pronto
+   COLOUR/TYPE: faixa de comando quase preta, carmim para gatilhos, verde-azulado para "pronto"; Chakra Petch + Inter
+   LAYOUT: barra fixa de gatilhos no topo, estilos em seções, cartões em grade que vira coluna no celular */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121015);--card:light-dark(#f4f2f5,#1c1920);--ink:light-dark(#17141b,#efeaf0);--mute:light-dark(#67606d,#a49cab);--line:light-dark(#dfdae2,#2e2934);--acc:light-dark(#c21f37,#ff5468);--ok:light-dark(#0b7a70,#36ccb8);--okbg:light-dark(#e3f4f1,#11302c);--band:#1a141f;--bandink:#f3edf5}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.hd{font-family:"Chakra Petch",Inter,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar0{position:sticky;top:0;z-index:20;background:var(--band);color:var(--bandink);padding:12px max(4vw,14px);box-shadow:0 6px 20px #0003}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:1240px;margin:0 auto}
+.bar0 h1{font-size:20px;margin:0 auto 0 0;letter-spacing:.02em;line-height:1.1}
+.bar0 h1 small{display:block;font:500 13px Inter,sans-serif;color:#b9aebf}
+.trg{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.tb{flex:1 1 120px;background:#c21f37;color:#fff;font:700 18px "Chakra Petch",sans-serif;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;box-shadow:inset 0 -3px 0 #0004;transition:transform .08s}
+.tb:active{transform:translateY(2px)}
+.tb.esquiva{background:#2c6fd1}.tb.ataque{background:#b8641a}
+.tb span{font:600 13px Inter,sans-serif;opacity:.85}
+.tb kbd{font:600 12px Inter,sans-serif;opacity:.6;border:1px solid #fff6;border-radius:5px;padding:0 5px}
+.gb{background:#2d2533;color:var(--bandink);padding:0 14px;font-weight:600;font-size:15px}
+.gb:hover{background:#3b3142}
+.gb.rs{background:transparent;border:1px solid #6a5d72}
+.ro .bar0 .row>button:not(#login),.ro .act0,.ro .lk,.ro .empty button,.ro .hint{display:none}
+.ro .tb{pointer-events:none}
+.ro .sync{color:#7fe0d2;font-weight:600}
+.sync{font-size:13px;color:#b9aebf;width:100%;text-align:right;max-width:1240px;margin:6px auto 0}
+@media(max-width:600px){.bar0 h1 small{display:none}.tb{font-size:16px;flex-basis:90px}.tb kbd{display:none}.gb{padding:0 10px;font-size:14px}}
+</style>
+<header class="bar0">
+  <div class="row">
+    <h1>Recargas<small>Clique num gatilho para carregar todos os movimentos ligados a ele</small></h1>
+    <button class="gb" data-a="undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+    <button class="gb" data-a="newStyle">+ Estilo</button>
+    <button class="gb" data-a="newMove">+ Movimento</button>
+    <button class="gb rs" data-a="reset">Restaurar padrão</button>
+    <button class="gb rs" data-a="backup">Backup</button>
+    <button class="gb" id="login" data-a="login">Entrar (dono)</button>
+  </div>
+  <div class="row trg" id="trg"></div>
+  <div class="sync" id="sync">Carregando…</div>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:20px max(4vw,14px) 60px}
+.sec{margin-bottom:26px}
+.sh{display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--line);margin-bottom:12px;flex-wrap:wrap}
+.sh h2{font-size:24px;margin:0;flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;line-height:1.1;padding:8px 0}
+.sh h2 .cv{font-size:14px;color:var(--mute);transition:transform .15s}
+.sec.col .cv{transform:rotate(-90deg)}
+.sec.col .grid{display:none}
+.sh .rc{font:600 13px Inter,sans-serif;color:var(--ok);background:var(--okbg);padding:2px 8px;border-radius:99px}
+.lk{color:var(--mute);font-size:14px;padding:0 10px}.lk:hover{color:var(--ink);background:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.mv{background:var(--card);border:2px solid transparent;border-radius:14px;padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;position:relative;transition:border-color .2s,box-shadow .2s}
+.mv.rdy{border-color:var(--ok);box-shadow:0 0 0 4px var(--okbg)}
+.mv.act{border-color:var(--acc)}
+.mv.fl{animation:fl .7s}
+@keyframes fl{30%{transform:scale(1.03);box-shadow:0 0 0 8px var(--okbg)}}
+.top{display:flex;align-items:center;gap:6px}
+.nm{font:700 18px/1.15 "Chakra Petch",sans-serif;flex:1;overflow-wrap:anywhere}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;background:#c21f37;white-space:nowrap}
+.chip.esquiva{background:#2c6fd1}.chip.ataque{background:#b8641a}.chip.manual{background:#6a6170}
+.kp{font-size:12px;color:var(--mute);white-space:nowrap}
+.qi{min-height:26px;width:26px;border-radius:50%;border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--mute)}
+.ds{display:none;font-size:14px;color:var(--mute);margin:0;white-space:pre-wrap}
+.mv.open .ds{display:block}
+.num{display:flex;align-items:baseline;gap:6px;font-family:"Chakra Petch",sans-serif}
+.num b{font-size:34px;line-height:1}.num span{font-size:18px;color:var(--mute)}
+.num em{font:600 13px Inter,sans-serif;font-style:normal;margin-left:auto;color:var(--ok)}
+.pb{height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+.pb i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .25s}
+.mv.rdy .pb i{background:var(--ok)}
+.ex{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.ex b{font-family:"Chakra Petch",sans-serif;color:var(--ink);font-size:17px;margin-left:auto}
+.ex.live span:first-child{color:var(--acc);font-weight:600}
+.pips{display:flex;gap:4px;flex-wrap:wrap}.pips i{width:12px;height:12px;border-radius:3px;background:var(--line);transform:rotate(45deg)}
+.pips i.on{background:var(--ok)}
+.ex.live .pips i.on{background:var(--acc)}
+.act0{display:flex;gap:6px}
+.act0 button{background:var(--bg);border:1px solid var(--line);font-weight:600;font-size:15px;padding:0 10px;min-height:40px}
+.act0 .sq{width:44px;padding:0;font-size:20px}
+.act0 .use{flex:1;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mv.rdy .act0 .use{background:var(--ok);border-color:var(--ok);color:#fff}
+.empty{text-align:center;padding:60px 20px;color:var(--mute)}
+.empty h2{font-size:30px;color:var(--ink);margin:0 0 8px}
+.empty button{background:var(--acc);color:#fff;font-weight:600;padding:0 18px;margin:16px 6px 0}
+.hint{font-size:13px;color:var(--mute);margin-top:30px}
+#tip{position:fixed;z-index:50;max-width:300px;background:var(--band);color:var(--bandink);padding:10px 12px;border-radius:10px;font-size:14px;pointer-events:none;white-space:pre-wrap;display:none;box-shadow:0 8px 24px #0005}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:var(--bandink);padding:10px 16px;border-radius:10px;font-size:15px;z-index:60;opacity:0;transition:opacity .2s;max-width:92vw;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+<main id="app"></main>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<style>
+#ov{position:fixed;inset:0;background:#0009;z-index:40;display:none;align-items:flex-start;justify-content:center;padding:5vh 12px;overflow:auto}
+#ov.on{display:flex}
+.box{background:var(--bg);border-radius:16px;padding:20px;width:100%;max-width:520px;box-shadow:0 20px 60px #0006}
+.box h3{font:700 22px "Chakra Petch",sans-serif;margin:0 0 14px}
+.fd{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:14px;font-weight:600}
+.fd small{font-weight:400;color:var(--mute)}
+.fd input,.fd select,.fd textarea{font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{flex:1;font-weight:600}
+.seg input{position:absolute;opacity:0}
+.seg span{display:flex;justify-content:center;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;padding:0 8px}
+.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+span{outline:3px solid var(--acc)}
+.ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin-bottom:12px;cursor:pointer}
+.ck input{width:20px;height:20px;margin-top:2px;flex:none}
+.exb{border:1px dashed var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.bt{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.bt button{padding:0 16px;font-weight:600;border:1px solid var(--line)}
+.bt .pr{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bt .dg{color:var(--acc);margin-right:auto}
+.qa{display:flex;gap:6px;margin-top:6px}.qa button{border:1px solid var(--line);padding:0 12px;min-height:36px}
+.err{color:var(--acc);font-size:14px;min-height:1em;margin:0 0 8px}
+</style>
+<div id="ov"><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+
+const FIREBASE={
+  apiKey: "AIzaSyAVy3nQ25DKjvtyz7viQYdOchLRQ84A-_Q",
+  authDomain: "painelrecarga-5c306.firebaseapp.com",
+  projectId: "painelrecarga-5c306",
+  storageBucket: "painelrecarga-5c306.firebasestorage.app",
+  messagingSenderId: "262758220922",
+  appId: "1:262758220922:web:4bf91f21d9912efa2227c3",
+};
+const DONO="vprogam20@gmail.com";
+/* ===================================================================== */
+
+const KEY='rpg-recargas-v1';
+const TR={turno:'Turno',esquiva:'Esquiva',ataque:'Ataque',manual:'Manual'};
+const TK=['turno','esquiva','ataque'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const empty=()=>({v:1,t:0,styles:[],moves:[],cnt:{turno:0,esquiva:0,ataque:0}});
+function load(){try{const r=localStorage.getItem(KEY);return r?fix(JSON.parse(r)):null}catch(e){return null}}
+function fix(s){if(!s||!Array.isArray(s.moves))return empty();s.styles=s.styles||[];s.cnt=s.cnt||{turno:0,esquiva:0,ataque:0};return s}
+let editing=null,editingStyle=null,ro=false,writing=false,again=false;
+const FB_OK=!!FIREBASE.apiKey&&!/COLE/.test(FIREBASE.apiKey);
+let fb=null,ref=null,remoteKnown=false,remoteExists=false,isOwner=false,curUser=null;
+const SEED={"v": 1, "t": 0, "styles": [{"id": "s1", "name": "Meu personagem", "col": false}], "moves": [{"id": "m1", "name": "Dança", "style": "s1", "trig": "turno", "max": 20, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m2", "name": "Megaton", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m3", "name": "Desafio", "style": "s1", "trig": "turno", "max": 30, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m4", "name": "Esquiva lateral", "style": "s1", "trig": "turno", "max": 25, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m5", "name": "Floreio", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m6", "name": "Carga Reflexo", "style": "s1", "trig": "esquiva", "max": 2, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m7", "name": "Rastro Lâmina", "style": "s1", "trig": "turno", "max": 17, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m8", "name": "X", "style": "s1", "trig": "esquiva", "max": 53, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "dur", "max": 30, "start": 30, "cur": 30, "trig": "esquiva"}}, {"id": "m9", "name": "Mãe", "style": "s1", "trig": "turno", "max": 26, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m10", "name": "Parry", "style": "s1", "trig": "turno", "max": 9, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m11", "name": "Patriarca", "style": "s1", "trig": "ataque", "max": 6, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m12", "name": "Burststep", "style": "s1", "trig": "turno", "max": 15, "start": 15, "cur": 15, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m13", "name": "Terminação Absoluta", "style": "s1", "trig": "ataque", "max": 90, "start": 0, "cur": 0, "keep": true, "desc": "", "active": false, "ex": null}], "cnt": {"turno": 0, "esquiva": 0, "ataque": 0}};
+let S=load()||fix(JSON.parse(JSON.stringify(SEED))), hist=[], dbDoc=null, saveT=null, flash=new Set();
+
+function setSync(t){$('#sync').textContent=t}
+function snap(){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function commit(){if(ro)return render();S.t=Date.now();saveLocal();clearTimeout(saveT);saveT=setTimeout(push,250);render()}
+async function push(){if(ro)return;if(!ref){setSync(FB_OK?'Conectando…':'Salvo neste navegador');return}if(writing){again=true;return}writing=true;
+  try{await fb.setDoc(ref,{s:JSON.stringify(S),t:S.t})}catch(e){setSync('Erro ao salvar ('+(e.code||'tente de novo')+')')}
+  writing=false;if(again){again=false;push()}}
+function mode(){ro=FB_OK&&!isOwner;document.body.classList.toggle('ro',ro);
+  if(!ro&&remoteKnown&&!remoteExists&&!S.moves.length){S=load()||fix(JSON.parse(JSON.stringify(SEED)));S.t=Date.now();push()}
+  const lb=$('#login');lb.style.display=FB_OK?'':'none';lb.textContent=curUser?'Sair':'Entrar (dono)';render();
+  setSync(!FB_OK?'Salvo neste navegador (Firebase ainda não configurado)':!remoteKnown?'Conectando…':ro?(curUser?'Esta conta não pode editar · modo espectador':'Modo espectador · atualiza ao vivo'):'Ao vivo · quem tem o link vê suas mudanças')}
+
+/* ---------- regras de recarga ---------- */
+function conv(m){const x=m.ex;if(x&&x.type==='cargas'){while(m.cur>=m.max&&x.cur<x.max){x.cur++;m.cur-=m.max}if(x.cur>=x.max)m.cur=Math.min(m.cur,m.max)}}
+function add(m,n,manual){
+  const x=m.ex;
+  if(!manual&&x&&x.type==='dur'&&m.active)return;
+  if(!manual&&x&&x.type==='usos'&&m.cur>=m.max)return;
+  m.cur=clamp(m.cur+n,0,m.max);conv(m)}
+function ready(m){const x=m.ex;if(!x)return m.cur>=m.max;if(x.type==='cargas')return x.cur>0;if(x.type==='dur')return !m.active&&m.cur>=m.max;return m.cur>=m.max&&x.cur>0}
+function useLabel(m){const x=m.ex;if(!x)return'Usar';if(x.type==='cargas')return'Usar carga';if(x.type==='usos')return'Executar';return m.active?'Encerrar':'Ativar'}
+function doUse(m){const x=m.ex;
+  if(!x){if(m.cur>=m.max)m.cur=0;return}
+  if(x.type==='cargas'){if(x.cur>0){x.cur--;conv(m)}return}
+  if(x.type==='usos'){if(m.cur>=m.max&&x.cur>0){x.cur--;if(x.cur<=0){m.cur=0;x.cur=x.max}}return}
+  if(m.active){m.active=false;x.cur=x.max}else if(m.cur>=m.max){m.active=true;m.cur=0;x.cur=x.max}}
+function trigger(k){
+  snap();const before=new Set(S.moves.filter(ready).map(m=>m.id));let n=0;
+  for(const m of S.moves){const x=m.ex;
+    if(x&&x.type==='dur'&&m.active&&x.trig===k){x.cur--;if(x.cur<=0){m.active=false;x.cur=x.max;toast(m.name+': efeito terminou')}}
+    if(m.trig===k){const b=m.cur+'|'+(x?x.cur:'');add(m,1);if(b!==m.cur+'|'+(x?x.cur:''))n++}}
+  S.cnt[k]=(S.cnt[k]||0)+1;
+  const novos=S.moves.filter(m=>ready(m)&&!before.has(m.id));flash=new Set(novos.map(m=>m.id));
+  commit();
+  if(!document.querySelector('#toast.keep'))toast(TR[k]+' · '+n+' carregando'+(novos.length?' · Pronto: '+novos.map(m=>m.name).join(', '):''))}
+function resetAll(){snap();for(const m of S.moves){if(m.keep)continue;m.cur=clamp(m.start,0,m.max);m.active=false;if(m.ex)m.ex.cur=clamp(m.ex.start,0,m.ex.max);conv(m)}S.cnt={turno:0,esquiva:0,ataque:0};commit();toast('Tudo de volta ao padrão')}
+
+/* ---------- desenho ---------- */
+function card(m){
+  const x=m.ex,r=ready(m),pct=clamp(m.cur/m.max*100,0,100);let exh='';
+  if(x){const lab=x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':(m.active?'Ativo':'Duração')+' · conta '+TR[x.trig].toLowerCase();
+    const p=x.max<=12?'<span class="pips">'+Array.from({length:x.max},(_,i)=>'<i class="'+(i<x.cur?'on':'')+'"></i>').join('')+'</span>':'';
+    exh='<div class="ex'+(m.active?' live':'')+'"><span>'+lab+'</span>'+p+'<b>'+x.cur+'/'+x.max+'</b></div>'}
+  const can=r||(x&&x.type==='dur'&&m.active);
+  return '<article class="mv'+(r?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+m.id+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
+   +'<div class="top"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+'<span class="chip '+m.trig+'">'+TR[m.trig]+'</span></div>'
+   +(m.desc?'<p class="ds">'+esc(m.desc)+'</p>':'')
+   +'<div class="num"><b>'+m.cur+'</b><span>/ '+m.max+'</span>'+(r?'<em>Pronto</em>':m.keep?'<em style="color:var(--mute)">acumula entre lutas</em>':'')+'</div>'
+   +'<div class="pb"><i style="width:'+pct+'%"></i></div>'+exh
+   +'<div class="act0"><button class="sq" data-a="dec" aria-label="Tirar 1 ponto">−</button><button class="sq" data-a="inc" aria-label="Somar 1 ponto">+</button><button class="use" data-a="use"'+(can?'':' disabled')+'>'+useLabel(m)+'</button><button data-a="adj" title="Ajustar valores">Ajustar</button><button class="sq" data-a="edit" aria-label="Editar movimento">✎</button></div></article>'}
+function render(){
+  $('#trg').innerHTML=TK.map((k,i)=>'<button class="tb '+k+'" data-a="trig" data-k="'+k+'"><span style="font:inherit;opacity:1">+ '+TR[k]+'</span><span>'+S.cnt[k]+' nesta luta <kbd>'+'TEA'[i]+'</kbd></span></button>').join('');
+  const app=$('#app');
+  if(!S.moves.length&&!S.styles.length){app.innerHTML='<div class="empty"><h2>Nenhum movimento ainda</h2><p>Crie um estilo (como "Espada" ou "Punhos") e coloque os movimentos dentro dele,<br>ou adicione movimentos direto.</p><button data-a="newStyle">+ Estilo</button><button data-a="newMove">+ Movimento</button></div>';return}
+  const ids=new Set(S.styles.map(s=>s.id));
+  const groups=S.styles.map(s=>({s,ms:S.moves.filter(m=>m.style===s.id)}));
+  const loose=S.moves.filter(m=>!ids.has(m.style));
+  if(loose.length)groups.push({s:{id:'',name:'Sem estilo'},ms:loose});
+  app.innerHTML=groups.map(({s,ms})=>{const rc=ms.filter(ready).length;
+    return '<section class="sec'+(s.col?' col':'')+'" data-sid="'+s.id+'"><div class="sh"><h2 data-a="fold"><span class="cv">▼</span>'+esc(s.name)+(rc?' <span class="rc">'+rc+' pronto'+(rc>1?'s':'')+'</span>':'')+'</h2>'
+     +'<button class="lk" data-a="newMove">+ Movimento</button>'+(s.id?'<button class="lk" data-a="editStyle">Editar estilo</button>':'')+'</div>'
+     +'<div class="grid">'+(ms.length?ms.map(card).join(''):'<p style="color:var(--mute);margin:0">Nenhum movimento neste estilo.</p>')+'</div></section>'}).join('')
+   +'<p class="hint">Atalhos: T = turno, E = esquiva, A = ataque, Ctrl+Z = desfazer. Passe o mouse num movimento para ver a descrição.</p>';
+  flash.clear()}
+
+/* ---------- janelas ---------- */
+function openM(html){$('#box').innerHTML=html;$('#ov').classList.add('on');const f=$('#box').querySelector('input,select,textarea,button');if(f)f.focus()}
+function closeM(){$('#ov').classList.remove('on');$('#box').innerHTML=''}
+let tT;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),2600)}
+const opt=(v,l,sel)=>'<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(l)+'</option>';
+const rad=(n,v,l,sel)=>'<label><input type="radio" name="'+n+'" value="'+v+'"'+(v===sel?' checked':'')+'><span>'+l+'</span></label>';
+
+function moveForm(m,styleId){
+  const e=m||{name:'',style:styleId||'',trig:'turno',max:10,start:0,keep:false,desc:'',ex:null};const x=e.ex||{type:'',max:2,start:0,trig:'turno'};
+  openM('<h3>'+(m?'Editar movimento':'Novo movimento')+'</h3><form id="mf">'
+   +'<div class="fd">Nome<input id="f-nm" required maxlength="60" value="'+esc(e.name)+'" placeholder="Ex.: Megaton"></div>'
+   +'<div class="fd">Estilo<select id="f-st">'+opt('','Sem estilo',e.style)+S.styles.map(s=>opt(s.id,s.name,e.style)).join('')+'</select></div>'
+   +'<div class="fd">Carrega com<div class="seg">'+['turno','esquiva','ataque','manual'].map(k=>rad('tg',k,k==='manual'?'Só manual':TR[k]+'s',e.trig)).join('')+'</div></div>'
+   +'<div class="two"><div class="fd">Recarga (máximo)<input id="f-max" type="number" min="1" inputmode="numeric" value="'+e.max+'"></div><div class="fd">Começa em<input id="f-start" type="number" min="0" inputmode="numeric" value="'+e.start+'"></div></div>'
+   +'<label class="ck"><input type="checkbox" id="f-full"'+(m&&e.start>=e.max?' checked':'')+'><span>Começa carregada<br><small style="color:var(--mute)">ex.: Burststep 15/15</small></span></label>'
+   +'<div class="exb"><div class="fd">Contador depois do "="<small>Opcional</small><select id="f-ext">'+opt('','Nenhum',x.type)+opt('cargas','Acumula cargas (ex.: Parry 0/2)',x.type)+opt('usos','Usos gastos ao executar (ex.: Megaton 4/4)',x.type)+opt('dur','Duração depois de ativar (ex.: 30/30 esquivas)',x.type)+'</select></div>'
+   +'<div id="exf"><div class="two"><div class="fd">Máximo<input id="f-exmax" type="number" min="1" value="'+x.max+'"></div><div class="fd" id="exst">Começa em<input id="f-exstart" type="number" min="0" value="'+x.start+'"></div></div>'
+   +'<div class="fd" id="exdt">A duração diminui a cada<select id="f-extrig">'+TK.map(k=>opt(k,TR[k],x.trig)).join('')+'</select></div></div></div>'
+   +'<label class="ck"><input type="checkbox" id="f-keep"'+(e.keep?' checked':'')+'><span>Acumula de luta para luta<br><small style="color:var(--mute)">"Restaurar padrão" não zera este movimento (ex.: Terminação Absoluta)</small></span></label>'
+   +'<div class="fd">Descrição<small>Opcional — aparece ao passar o mouse</small><textarea id="f-desc" rows="3" maxlength="600">'+esc(e.desc)+'</textarea></div>'
+   +'<p class="err" id="ferr"></p><div class="bt">'+(m?'<button type="button" class="dg" data-a="delMove">Excluir</button>':'')+'<button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
+  const sync=()=>{const t=$('#f-ext').value;$('#exf').style.display=t?'':'none';$('#exdt').style.display=t==='dur'?'':'none';$('#exst').style.display=t==='dur'?'none':''};
+  $('#f-ext').onchange=()=>{if($('#f-ext').value==='usos')$('#f-exstart').value=$('#f-exmax').value;sync()};sync();
+  $('#f-full').onchange=()=>{if($('#f-full').checked)$('#f-start').value=$('#f-max').value};
+  $('#mf').onsubmit=ev=>{ev.preventDefault();
+    const name=$('#f-nm').value.trim(),max=parseInt($('#f-max').value,10);
+    if(!name){$('#ferr').textContent='Dê um nome ao movimento.';return}
+    if(!(max>=1)){$('#ferr').textContent='A recarga precisa ser 1 ou mais.';return}
+    let start=$('#f-full').checked?max:clamp(parseInt($('#f-start').value,10)||0,0,max);
+    const t=$('#f-ext').value;let ex=null;
+    if(t){const xm=Math.max(1,parseInt($('#f-exmax').value,10)||1);ex={type:t,max:xm,start:t==='dur'?xm:clamp(parseInt($('#f-exstart').value,10)||0,0,xm),trig:$('#f-extrig').value,cur:0}}
+    snap();const d={name,style:$('#f-st').value,trig:document.querySelector('input[name=tg]:checked').value,max,start,keep:$('#f-keep').checked,desc:$('#f-desc').value.trim(),ex};
+    if(m){const sameEx=m.ex&&ex&&m.ex.type===ex.type;Object.assign(m,d);m.cur=clamp(m.cur,0,max);
+      if(ex)ex.cur=sameEx?clamp(e.ex.cur,0,ex.max):ex.start;if(!ex||ex.type!=='dur')m.active=false;if(m.active&&ex)ex.cur=clamp(e.ex.cur,0,ex.max);conv(m)}
+    else{const nm=Object.assign({id:uid(),cur:start,active:false},d);if(ex)ex.cur=ex.start;conv(nm);S.moves.push(nm)}
+    closeM();commit()}}
+
+function styleForm(s){editingStyle=s;
+  openM('<h3>'+(s?'Editar estilo':'Novo estilo')+'</h3><form id="sf"><div class="fd">Nome do estilo<input id="s-nm" required maxlength="50" value="'+esc(s?s.name:'')+'" placeholder="Ex.: Lâmina dupla"></div><p class="err" id="serr"></p><div class="bt">'+(s?'<button type="button" class="dg" data-a="delStyle">Excluir estilo</button>':'')+'<button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div>'+(s?'<p style="font-size:13px;color:var(--mute)">Ao excluir o estilo, os movimentos dele vão para "Sem estilo".</p>':'')+'</form>');
+  $('#sf').onsubmit=ev=>{ev.preventDefault();const n=$('#s-nm').value.trim();if(!n){$('#serr').textContent='Dê um nome.';return}snap();if(s)s.name=n;else S.styles.push({id:uid(),name:n,col:false});closeM();commit()}}
+
+function adjForm(m){const x=m.ex;
+  openM('<h3>Ajustar '+esc(m.name)+'</h3><form id="af"><div class="fd">Recarga atual (0 a '+m.max+')<input id="a-c" type="number" min="0" max="'+m.max+'" value="'+m.cur+'"><div class="qa">'+[1,5,10].map(n=>'<button type="button" data-q="'+n+'">+'+n+'</button>').join('')+'<button type="button" data-q="max">Encher</button><button type="button" data-q="0">Zerar</button></div></div>'
+   +(x?'<div class="fd">'+(x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':'Duração restante')+' (0 a '+x.max+')<input id="a-x" type="number" min="0" max="'+x.max+'" value="'+x.cur+'"></div>':'')
+   +'<div class="bt"><button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
+  $('#af').onclick=ev=>{const q=ev.target.dataset.q;if(q==null)return;const i=$('#a-c');i.value=q==='max'?m.max:q==='0'?0:clamp((parseInt(i.value,10)||0)+ +q,0,m.max)};
+  $('#af').onsubmit=ev=>{ev.preventDefault();snap();m.cur=clamp(parseInt($('#a-c').value,10)||0,0,m.max);if(x)x.cur=clamp(parseInt($('#a-x').value,10)||0,0,x.max);conv(m);closeM();commit()}}
+
+function backupForm(){
+  openM('<h3>Backup</h3><p style="margin-top:0;color:var(--mute);font-size:15px">Copie este texto para guardar seus movimentos, ou cole um backup e clique em Importar.</p><div class="fd"><textarea id="b-t" rows="8" style="font:13px ui-monospace,monospace">'+esc(JSON.stringify(S))+'</textarea></div><p class="err" id="berr"></p><div class="bt"><button type="button" class="dg" data-a="wipe">Apagar tudo</button><button type="button" data-a="copy">Copiar</button><button type="button" class="pr" data-a="import">Importar</button></div>')}
+
+function confirmM(title,text,label,fn){openM('<h3>'+title+'</h3><p style="margin-top:0">'+text+'</p><div class="bt"><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="cok">'+label+'</button></div>');$('#cok').onclick=()=>{closeM();fn()}}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='login'){if(!fb)return;if(curUser)fb.U.signOut(fb.auth);else fb.U.signInWithPopup(fb.auth,new fb.U.GoogleAuthProvider()).catch(e=>toast('Não deu para entrar ('+(e.code||'erro')+')'));return}
+  if(ro&&a==='fold'){const sc=b.closest('.sec');if(sc)sc.classList.toggle('col');return}
+  if(ro&&!['info','close'].includes(a))return;
+  const card=b.closest('.mv'),m=card&&S.moves.find(x=>x.id===card.dataset.id);
+  const sec=b.closest('.sec'),st=sec&&S.styles.find(s=>s.id===sec.dataset.sid);
+  if(a==='trig')return trigger(b.dataset.k);
+  if(a==='undo'){if(!hist.length)return toast('Nada para desfazer');S=fix(JSON.parse(hist.pop()));commit();return toast('Desfeito')}
+  if(a==='newStyle')return styleForm(null);
+  if(a==='newMove')return moveForm(null,sec?sec.dataset.sid:'');
+  if(a==='editStyle')return styleForm(st);
+  if(a==='fold'){if(st){st.col=!st.col;commit()}return}
+  if(a==='reset')return confirmM('Restaurar padrão?','Todos os movimentos voltam ao valor inicial e a contagem de turnos zera. Os que acumulam de luta para luta ficam como estão.','Restaurar',resetAll);
+  if(a==='backup')return backupForm();
+  if(a==='close')return closeM();
+  if(a==='copy'){const t=$('#b-t');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copiado'),()=>toast('Selecionado — use Ctrl+C'))}catch(e){toast('Selecionado — use Ctrl+C')}return}
+  if(a==='import'){try{const d=JSON.parse($('#b-t').value);if(!Array.isArray(d.moves))throw 0;snap();S=fix(d);closeM();commit();toast('Backup importado')}catch(e){$('#berr').textContent='Esse texto não é um backup válido.'}return}
+  if(a==='wipe')return confirmM('Apagar tudo?','Todos os estilos e movimentos somem. Dá para desfazer logo em seguida.','Apagar',()=>{snap();S=empty();commit()});
+  if(a==='delStyle'){const id=editingStyle;if(id){snap();S.styles=S.styles.filter(s=>s!==id);S.moves.forEach(mm=>{if(mm.style===id.id)mm.style=''});closeM();commit()}return}
+  if(a==='delMove'){if(editing){snap();S.moves=S.moves.filter(x=>x!==editing);closeM();commit()}return}
+  if(!m)return;
+  if(a==='info')return card.classList.toggle('open');
+  if(a==='inc'){snap();add(m,1,true);return commit()}
+  if(a==='dec'){snap();if(m.cur>0)m.cur--;else if(m.ex&&m.ex.type==='cargas'&&m.ex.cur>0){m.ex.cur--;m.cur=m.max-1}return commit()}
+  if(a==='use'){snap();doUse(m);return commit()}
+  if(a==='adj')return adjForm(m);
+  if(a==='edit'){editing=m;return moveForm(m)}
+});
+$('#ov').addEventListener('click',ev=>{if(ev.target.id==='ov')closeM()});
+document.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'&&$('#ov').classList.contains('on'))return closeM();
+  if(ro||$('#ov').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName))return;
+  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'){ev.preventDefault();document.querySelector('[data-a=undo]').click();return}
+  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  const k={t:'turno',e:'esquiva',a:'ataque'}[ev.key.toLowerCase()];if(k)trigger(k)});
+const tip=$('#tip');
+document.addEventListener('mouseover',ev=>{const c=ev.target.closest&&ev.target.closest('.mv[data-desc]');if(c&&!ev.target.closest('button')){tip.textContent=c.dataset.desc;tip.style.display='block'}else tip.style.display='none'});
+document.addEventListener('mousemove',ev=>{if(tip.style.display!=='block')return;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=clamp(ev.clientX+14,8,innerWidth-w-8)+'px';tip.style.top=(ev.clientY+h+24>innerHeight?ev.clientY-h-12:ev.clientY+18)+'px'});
+
+/* ---------- Firebase: salvar e acompanhar ao vivo ---------- */
+if(!FB_OK){mode()}
+else{S=empty();ro=true;document.body.classList.add('ro');render();setSync('Conectando…');
+  (async()=>{try{
+    const B='https://www.gstatic.com/firebasejs/10.12.2/';
+    const [A,F,U]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
+    const app=A.initializeApp(FIREBASE),db=F.getFirestore(app),auth=U.getAuth(app);
+    fb={setDoc:F.setDoc,auth,U};ref=F.doc(db,'paineis','principal');
+    F.onSnapshot(ref,sn=>{remoteKnown=true;remoteExists=sn.exists();
+      if(remoteExists){const d=sn.data();if((d.t||0)>(S.t||0)){const first=!S.moves.length,before=new Set(S.moves.filter(ready).map(m=>m.id));
+        S=fix(JSON.parse(d.s));if(isOwner)saveLocal();if(ro&&!first)flash=new Set(S.moves.filter(m=>ready(m)&&!before.has(m.id)).map(m=>m.id))}}
+      mode()},e=>setSync('Erro ao ler os dados ('+(e.code||'')+') — confira as regras do Firestore'));
+    U.onAuthStateChanged(auth,u=>{curUser=u;isOwner=!!(u&&u.email&&u.email.toLowerCase()===DONO.trim().toLowerCase());mode()});
+  }catch(e){setSync('Não consegui conectar ao Firebase — confira a configuração no index.html')}})()}
+}
+</script>
+</body>
+</html>
