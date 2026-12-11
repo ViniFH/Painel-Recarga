@@ -140,19 +140,12 @@ main{max-width:1240px;margin:0 auto;padding:20px max(4vw,14px) 60px}
 </style>
 <div id="ov"><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
 
+<script src="config.js"></script>
 <script>
 {
-
-const FIREBASE={
-  apiKey: "AIzaSyAVy3nQ25DKjvtyz7viQYdOchLRQ84A-_Q",
-  authDomain: "painelrecarga-5c306.firebaseapp.com",
-  projectId: "painelrecarga-5c306",
-  storageBucket: "painelrecarga-5c306.firebasestorage.app",
-  messagingSenderId: "262758220922",
-  appId: "1:262758220922:web:4bf91f21d9912efa2227c3",
-};
-const DONO="vprogam20@gmail.com";
-/* ===================================================================== */
+/* A configuração do Firebase fica no arquivo config.js (veja o LEIA-ME) */
+const FIREBASE=window.FIREBASE_CONFIG||{apiKey:''};
+const DONO=window.DONO_EMAIL||'';
 
 const KEY='rpg-recargas-v1';
 const TR={turno:'Turno',esquiva:'Esquiva',ataque:'Ataque',manual:'Manual'};
@@ -166,7 +159,7 @@ function load(){try{const r=localStorage.getItem(KEY);return r?fix(JSON.parse(r)
 function fix(s){if(!s||!Array.isArray(s.moves))return empty();s.styles=s.styles||[];s.cnt=s.cnt||{turno:0,esquiva:0,ataque:0};return s}
 let editing=null,editingStyle=null,ro=false,writing=false,again=false;
 const FB_OK=!!FIREBASE.apiKey&&!/COLE/.test(FIREBASE.apiKey);
-let fb=null,ref=null,remoteKnown=false,remoteExists=false,isOwner=false,curUser=null;
+let saveErr='',fb=null,ref=null,remoteKnown=false,remoteExists=false,isOwner=false,curUser=null;
 const SEED={"v": 1, "t": 0, "styles": [{"id": "s1", "name": "Meu personagem", "col": false}], "moves": [{"id": "m1", "name": "Dança", "style": "s1", "trig": "turno", "max": 20, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m2", "name": "Megaton", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m3", "name": "Desafio", "style": "s1", "trig": "turno", "max": 30, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m4", "name": "Esquiva lateral", "style": "s1", "trig": "turno", "max": 25, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m5", "name": "Floreio", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m6", "name": "Carga Reflexo", "style": "s1", "trig": "esquiva", "max": 2, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m7", "name": "Rastro Lâmina", "style": "s1", "trig": "turno", "max": 17, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m8", "name": "X", "style": "s1", "trig": "esquiva", "max": 53, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "dur", "max": 30, "start": 30, "cur": 30, "trig": "esquiva"}}, {"id": "m9", "name": "Mãe", "style": "s1", "trig": "turno", "max": 26, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m10", "name": "Parry", "style": "s1", "trig": "turno", "max": 9, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m11", "name": "Patriarca", "style": "s1", "trig": "ataque", "max": 6, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m12", "name": "Burststep", "style": "s1", "trig": "turno", "max": 15, "start": 15, "cur": 15, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m13", "name": "Terminação Absoluta", "style": "s1", "trig": "ataque", "max": 90, "start": 0, "cur": 0, "keep": true, "desc": "", "active": false, "ex": null}], "cnt": {"turno": 0, "esquiva": 0, "ataque": 0}};
 let S=load()||fix(JSON.parse(JSON.stringify(SEED))), hist=[], dbDoc=null, saveT=null, flash=new Set();
 
@@ -175,12 +168,12 @@ function snap(){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function commit(){if(ro)return render();S.t=Date.now();saveLocal();clearTimeout(saveT);saveT=setTimeout(push,250);render()}
 async function push(){if(ro)return;if(!ref){setSync(FB_OK?'Conectando…':'Salvo neste navegador');return}if(writing){again=true;return}writing=true;
-  try{await fb.setDoc(ref,{s:JSON.stringify(S),t:S.t})}catch(e){setSync('Erro ao salvar ('+(e.code||'tente de novo')+')')}
+  try{await fb.setDoc(ref,{s:JSON.stringify(S),t:S.t});if(saveErr){saveErr='';mode()}}catch(e){saveErr=e.code||'erro';mode()}
   writing=false;if(again){again=false;push()}}
 function mode(){ro=FB_OK&&!isOwner;document.body.classList.toggle('ro',ro);
   if(!ro&&remoteKnown&&!remoteExists&&!S.moves.length){S=load()||fix(JSON.parse(JSON.stringify(SEED)));S.t=Date.now();push()}
   const lb=$('#login');lb.style.display=FB_OK?'':'none';lb.textContent=curUser?'Sair':'Entrar (dono)';render();
-  setSync(!FB_OK?'Salvo neste navegador (Firebase ainda não configurado)':!remoteKnown?'Conectando…':ro?(curUser?'Esta conta não pode editar · modo espectador':'Modo espectador · atualiza ao vivo'):'Ao vivo · quem tem o link vê suas mudanças')}
+  setSync(!ro&&saveErr?'⚠ Erro ao salvar ('+saveErr+') — o mestre não está vendo. Confira as regras e o e-mail.':!FB_OK?'Salvo neste navegador (Firebase ainda não configurado)':!remoteKnown?'Conectando…':ro?(curUser?'Esta conta não pode editar · modo espectador':'Modo espectador · atualiza ao vivo'):'Ao vivo · quem tem o link vê suas mudanças')}
 
 /* ---------- regras de recarga ---------- */
 function conv(m){const x=m.ex;if(x&&x.type==='cargas'){while(m.cur>=m.max&&x.cur<x.max){x.cur++;m.cur-=m.max}if(x.cur>=x.max)m.cur=Math.min(m.cur,m.max)}}
@@ -223,6 +216,7 @@ function card(m){
 function render(){
   $('#trg').innerHTML=TK.map((k,i)=>'<button class="tb '+k+'" data-a="trig" data-k="'+k+'"><span style="font:inherit;opacity:1">+ '+TR[k]+'</span><span>'+S.cnt[k]+' nesta luta <kbd>'+'TEA'[i]+'</kbd></span></button>').join('');
   const app=$('#app');
+  if(ro&&!S.moves.length&&!S.styles.length){app.innerHTML='<div class="empty"><h2>Esperando o dono do painel</h2><p>'+(remoteKnown?'Ainda não tem nenhum movimento salvo no Firebase. Assim que o dono entrar e mexer em algo, aparece aqui sozinho.':'Conectando…')+'</p></div>';return}
   if(!S.moves.length&&!S.styles.length){app.innerHTML='<div class="empty"><h2>Nenhum movimento ainda</h2><p>Crie um estilo (como "Espada" ou "Punhos") e coloque os movimentos dentro dele,<br>ou adicione movimentos direto.</p><button data-a="newStyle">+ Estilo</button><button data-a="newMove">+ Movimento</button></div>';return}
   const ids=new Set(S.styles.map(s=>s.id));
   const groups=S.styles.map(s=>({s,ms:S.moves.filter(m=>m.style===s.id)}));
