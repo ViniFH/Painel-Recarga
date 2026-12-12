@@ -297,6 +297,24 @@ body::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;back
 [data-th=yeiku] .cc.tr{right:46px;top:62px;width:30px;height:30px;font-size:13px}
 [data-th=yeiku] .bn{border-radius:8px;border-bottom:0}
 </style>
+<style>
+/* ---------- layout simples: cartões como antes, só com as cores do estilo ---------- */
+.hb{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+body[data-lay=simples] .mv{padding:12px 14px 10px;gap:8px;border:2px solid var(--line);outline:0;border-radius:14px;background:var(--pp);box-shadow:none;min-height:0;transform:none}
+body[data-lay=simples] .mv:hover{transform:none;box-shadow:0 4px 14px var(--glow)}
+body[data-lay=simples] .mv::before,body[data-lay=simples] .mv::after{display:none}
+body[data-lay=simples] .mv.rdy{border-color:var(--ok);box-shadow:0 0 0 3px var(--okbg),0 0 16px var(--ok)}
+body[data-lay=simples] .mv.act{border-color:var(--acc)}
+body[data-lay=simples] .mv .ex,body[data-lay=simples] .mv .ds,body[data-lay=simples] .mv .act0,body[data-lay=simples] .mv .nt,body[data-lay=simples] .mv.info .dsc{margin:0}
+body[data-lay=simples] .mv .nm{font-size:18px}
+body[data-lay=simples] .mv .pb i{background:var(--acc)}body[data-lay=simples] .mv.rdy .pb i{background:var(--ok)}
+body[data-lay=simples] .mv .ne{min-height:38px}
+body[data-lay=simples] .mv .cost{color:var(--res);border-color:var(--res)}
+body[data-lay=simples] .mv.info .dsc{font-size:17px;min-height:0;padding:4px 0}
+body[data-lay=simples] .mv.info .bn{margin:-12px -14px 0;border-radius:12px 12px 0 0}
+body[data-lay=simples] .mv.info .cc{display:none}
+body[data-lay=simples] .hr{gap:12px}
+</style>
 <script src="config.js"></script>
 <script>
 {
@@ -317,7 +335,7 @@ function fix(s){if(!s||!Array.isArray(s.moves))return empty();s.styles=s.styles|
   for(const m of s.moves){m.cost=+m.cost||0;if(!(m.max>=0))m.max=1}
   for(const st of s.styles){if(st.res&&!st.res.nome)st.res.nome='Energia'}
   for(const m of s.moves)m.img=cleanImg(m.img);
-  const p=s.perfil=Object.assign({name:'',img:'',th:'cyber'},s.perfil);p.name=String(p.name||'').slice(0,40);p.img=cleanImg(p.img);if(!/^(demon|angel|summer|night|macabre|cute|nature|apoc|cyber|yeiku)$/.test(p.th))p.th='cyber';return s}
+  const p=s.perfil=Object.assign({name:'',img:'',th:'cyber',lay:'img'},s.perfil);if(p.lay!=='simples')p.lay='img';p.name=String(p.name||'').slice(0,40);p.img=cleanImg(p.img);if(!/^(demon|angel|summer|night|macabre|cute|nature|apoc|cyber|yeiku)$/.test(p.th))p.th='cyber';return s}
 const FB_OK=!!FIREBASE.apiKey&&!/COLE/.test(FIREBASE.apiKey);
 const lkey=k=>k?KEY+':'+k:KEY;
 function load(k){try{const r=localStorage.getItem(lkey(k));return r?fix(JSON.parse(r)):null}catch(e){return null}}
@@ -380,8 +398,23 @@ const TBAR='<div class="tb2">'+[['bold','<b>B</b>'],['italic','<i>I</i>'],['unde
 const bg=u=>u?"url('"+u+"')":'none';
 function cleanImg(u){u=String(u||'');return /^(https?:\/\/|data:image\/)/.test(u)?u.replace(/['"\\()<>\s]/g,c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')):''}
 function clean(h){const t=document.createElement('template');t.innerHTML=h;t.content.querySelectorAll('*').forEach(e=>{if(!/^(B|I|U|S|SPAN|DIV|BR|P|STRONG|EM|FONT)$/.test(e.tagName)){e.replaceWith(...e.childNodes);return}[...e.attributes].forEach(a=>{if(a.name!=='style')e.removeAttribute(a.name)});if(/url|expression|@/i.test(e.style.cssText))e.removeAttribute('style')});return t.innerHTML}
+function noteBox(m){return '<div class="nt">'+(ro?'':TBAR)+'<div class="ne" contenteditable="'+(ro?'false':'true')+'" data-ph="'+(ro?'':'Anotações…')+'">'+clean(m.note||'')+'</div></div>'}
+function simpleCard(m,Q){
+  const x=m.ex,r=ready(m),ok=resOk(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
+  if(x){const lab=x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':(m.active?'Ativo':'Duração')+' · conta '+TR[x.trig].toLowerCase();
+    const p=x.max<=12?'<span class="pips">'+Array.from({length:x.max},(_,i)=>'<i class="'+(i<x.cur?'on':'')+'"></i>').join('')+'</span>':'';
+    exh='<div class="ex'+(m.active?' live':'')+'"><span>'+lab+'</span>'+p+'<b>'+x.cur+'/'+x.max+'</b></div>'}
+  const pronto=r&&ok,cost=rs&&m.cost>0?'<span class="cost">'+m.cost+' '+esc(rs.nome.toLowerCase())+'</span>':'';
+  return '<article class="mv'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
+   +'<div class="top"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+cost+(m.max>0?'<span class="chip '+esc(m.trig)+'">'+(TR[m.trig]||'')+'</span>':'')+'</div>'
+   +(m.desc?'<p class="ds">'+esc(m.desc)+'</p>':'')
+   +(m.max>0?'<div class="num"><b>'+m.cur+'</b><span>/ '+m.max+'</span>'+(pronto?'<em>Pronto</em>':r&&!ok?'<em style="color:var(--res)">Falta '+esc(rs.nome.toLowerCase())+'</em>':m.keep?'<em style="color:var(--mute)">acumula entre lutas</em>':'')+'</div><div class="pb"><i style="width:'+pct+'%"></i></div>'
+     :'<div class="num"><span>Sem recarga</span>'+(pronto?'<em>Pronto</em>':'<em style="color:var(--res)">Falta '+esc(rs?rs.nome.toLowerCase():'')+'</em>')+'</div>')
+   +exh+(m.note||!ro?noteBox(m):'')
+   +'<div class="act0">'+(m.max>0?'<button class="sq" data-a="dec" aria-label="Tirar 1 ponto">−</button><button class="sq" data-a="inc" aria-label="Somar 1 ponto">+</button>':'')+'<button class="use" data-a="use"'+(canUse(Q,m)?'':' disabled')+'>'+esc(useLabel(Q,m))+'</button><button data-a="adj" title="Ajustar valores">Ajustar</button><button class="sq" data-a="edit" aria-label="Editar movimento">✎</button></div></article>'}
 function card(m,Q){
   if(m.info)return infoCard(m);
+  if(simple())return simpleCard(m,Q);
   const x=m.ex,r=ready(m),ok=resOk(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
   if(x){const lab=x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':(m.active?'Ativo':'Duração')+' · conta '+TR[x.trig].toLowerCase();
     const p=x.max<=12?'<span class="pips">'+Array.from({length:x.max},(_,i)=>'<i class="'+(i<x.cur?'on':'')+'"></i>').join('')+'</span>':'';
@@ -580,7 +613,8 @@ document.addEventListener('mouseover',ev=>{const c=ev.target.closest&&ev.target.
 document.addEventListener('mousemove',ev=>{if(tip.style.display!=='block')return;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=clamp(ev.clientX+14,8,innerWidth-w-8)+'px';tip.style.top=(ev.clientY+h+24>innerHeight?ev.clientY-h-12:ev.clientY+18)+'px'});
 
 /* ---------- estilos por ficha, imagens e efeitos ---------- */
-const PF=Q=>Q.perfil||(Q.perfil={name:'',img:'',th:'cyber'});
+const PF=Q=>Q.perfil||(Q.perfil={name:'',img:'',th:'cyber',lay:'img'});
+const simple=()=>document.body.dataset.lay==='simples';
 const TH={
 demon:{n:'Demoníaco',e:['🔥','😈','🩸','🔥'],g:'linear-gradient(to top,#ff2a00,#ff9a1a 55%,#2a0000)',k:'wu',m:'rise'},
 angel:{n:'Angelical',e:['✨','🕊️','👼','☁️'],g:'radial-gradient(#fff,#fff3c4)',k:'wf',m:'fall'},
@@ -610,12 +644,12 @@ function syncTh(t){const b=document.body;if(!TH[t])t='cyber';
 function hero(){const h=$('#hero');
   if(FB_OK&&(!colKnown||!view)){h.innerHTML='';heroKey='';return}
   const f=PF(P()),nome=FB_OK&&docs.get(view)?docs.get(view).nome:'';syncTh(f.th);
-  const key=[ro,f.name,f.img,f.th,nome,document.body.dataset.th].join('|');
+  const key=[ro,f.name,f.img,f.th,f.lay,nome,document.body.dataset.th].join('|');
   if(key===heroKey||(document.activeElement&&document.activeElement.id==='ttl'))return;heroKey=key;
-  h.innerHTML='<div class="hr"><button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>'
+  h.innerHTML='<div class="hr">'+(f.lay==='simples'?'':'<button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>')
    +'<div class="tc"><div class="tt"><input id="ttl" maxlength="40" value="'+esc(f.name)+'" placeholder="'+esc(nome||'Título da ficha')+'"'+(ro?' disabled':'')+' aria-label="Título da ficha"></div>'
-   +(ro?'':'<button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button>')+'</div></div>'}
-function render(){render0();hero()}
+   +(ro?'':'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button></div>')+'</div></div>'}
+function render(){if(!FB_OK||(colKnown&&view))document.body.dataset.lay=PF(P()).lay;render0();hero()}
 function fit(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72))};i.src=r.result};r.readAsDataURL(file)}
 function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<input type="file" id="pf" accept="image/*"></div><div class="fd">Ou link direto da imagem (Pinterest etc.)<input id="pu" placeholder="https://i.pinimg.com/..." value="'+(/^http/.test(cur)?esc(cur):'')+'"></div><div class="bt"><button type="button" class="dg" id="pr">Remover</button><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="pk">Usar link</button></div>');
   $('#pf').onchange=e=>{const f=e.target.files[0];if(f)fit(f,max,u=>{closeM();cb(u)})};
@@ -624,11 +658,12 @@ function setImg(o,u){snap();const old=o.img;o.img=cleanImg(u);if(JSON.stringify(
 function themeM(){openM('<h3>Estilo da ficha</h3><div class="tpg">'+Object.entries(TH).map(([k,v])=>'<button type="button" class="tp'+(k===PF(S).th?' on':'')+'" data-x="tp" data-t="'+k+'" data-th="'+k+'"><span>'+v.e[0]+'</span>'+v.n+'</button>').join('')+'</div><div class="bt"><button type="button" data-a="close">Fechar</button></div>')}
 document.addEventListener('click',ev=>{burst(ev);const b=ev.target.closest('[data-x]');if(!b||ro)return;const x=b.dataset.x,cd=b.closest('.mv'),m=cd&&S.moves.find(v=>v.id===cd.dataset.id);
   if(x==='th')return themeM();
+  if(x==='lay'){snap();const p=PF(S);p.lay=p.lay==='simples'?'img':'simples';heroKey='';commit();return toast(p.lay==='simples'?'Layout simples: sem imagens':'Layout com imagens')}
   if(x==='tp'){closeM();const p=PF(S);if(p.th!==b.dataset.t){snap();p.th=b.dataset.t;commit()}return}
   if(x==='av')return pick(PF(S).img,320,u=>setImg(PF(S),u));
   if(x==='art'&&m)return pick(m.img||'',480,u=>setImg(m,u));
   if(x==='fm'){document.execCommand('styleWithCSS',false,true);document.execCommand(b.dataset.c,false,b.dataset.v||null)}});
-function burst(ev){for(let i=0;i<7;i++)part(em(),'pop',900,ev.clientX,ev.clientY)}
+function burst(ev){if(simple())return;for(let i=0;i<7;i++)part(em(),'pop',900,ev.clientX,ev.clientY)}
 document.addEventListener('mousedown',ev=>{if(ev.target.closest('.tb2'))ev.preventDefault()});
 document.addEventListener('paste',ev=>{if(ev.target.closest&&ev.target.closest('.ne')){ev.preventDefault();document.execCommand('insertText',false,ev.clipboardData.getData('text/plain'))}});
 document.addEventListener('focusout',ev=>{const n=ev.target.closest&&ev.target.closest('.ne');if(!n||ro)return;const m=S.moves.find(v=>v.id===n.closest('.mv').dataset.id),h=clean(n.innerHTML);
@@ -637,7 +672,7 @@ document.addEventListener('change',ev=>{if(ev.target.id==='ttl'&&!ro){const v=ev
 let mt=0;document.addEventListener('mousemove',ev=>{
   [...$('#bg').children].forEach(s=>{const r=s.getBoundingClientRect(),dx=r.left+r.width/2-ev.clientX,dy=r.top+r.height/2-ev.clientY,d=Math.hypot(dx,dy)||1;
     if(d<150){const k=(150-d)/150*80;s.style.translate=dx/d*k+'px '+dy/d*k+'px';s.style.scale=1+k/80*.7}else{s.style.translate='';s.style.scale=''}});
-  const n=Date.now();if(n-mt>110){mt=n;part(em(),'trl',800,ev.clientX,ev.clientY)}});
+  const n=Date.now();if(n-mt>110&&!simple()){mt=n;part(em(),'trl',800,ev.clientX,ev.clientY)}});
 
 /* ---------- v2: formas desenhadas (sem emoji) e tela queimando ---------- */
 Object.assign(TH.demon,{s:['flame','dot','spark'],c:['#ff5a1f','#ffb347','#ff2a00']});
@@ -683,7 +718,7 @@ function syncTh(t){const b=document.body;if(!TH[t])t='cyber';
   setTimeout(()=>{fxBusy=false;heroKey='';hero()},still?0:bn?2600:1900)}
 /* ---------- cartão só de descrição + transições novas ---------- */
 function infoCard(m){return '<article class="mv info" data-id="'+esc(m.id)+'"><div class="bn"><span class="nm">'+esc(m.name)+'</span></div><div class="cc tr"><span class="shp shp-spark" style="font-size:16px;--cl:#1a1208;filter:none"></span></div>'
-  +(m.img||!ro?'<button class="art'+(m.img?'':' no')+'" data-x="art"'+(ro?' disabled':'')+' aria-label="Imagem" style="background-image:'+esc(bg(m.img))+'"></button>':'')
+  +(!simple()&&(m.img||!ro)?'<button class="art'+(m.img?'':' no')+'" data-x="art"'+(ro?' disabled':'')+' aria-label="Imagem" style="background-image:'+esc(bg(m.img))+'"></button>':'')
   +'<p class="dsc">'+esc(m.desc)+'</p><div class="act0"><button class="sq" data-a="edit" aria-label="Editar">✎</button></div></article>'}
 function infoForm(m,styleId){editing=m||null;const e=m||{name:'',style:styleId||'',desc:''};
   openM('<h3>'+(m?'Editar descrição':'Nova descrição')+'</h3><form id="if"><div class="fd">Título<input id="i-nm" required maxlength="60" value="'+esc(e.name)+'" placeholder="Ex.: Espada"></div><div class="fd">Estilo<select id="i-st">'+opt('','Sem estilo',e.style)+S.styles.map(s=>opt(s.id,s.name,e.style)).join('')+'</select></div><div class="fd">Texto<textarea id="i-tx" rows="4" maxlength="600" placeholder="Ex.: 100 de dano">'+esc(e.desc)+'</textarea></div><p class="err" id="ierr"></p><div class="bt">'+(m?'<button type="button" class="dg" data-a="delMove">Excluir</button>':'')+'<button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
