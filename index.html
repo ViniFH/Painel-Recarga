@@ -317,21 +317,23 @@ body[data-lay=simples] .hr{gap:12px}
 </style>
 <style>
 /* ---------- visualização bloco de notas ---------- */
-.nb{--ink:var(--pi);--mute:var(--pm);--bg:var(--pp);--line:color-mix(in srgb,var(--pi) 20%,transparent);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:2px 20px;padding:14px 16px;background:var(--pp);color:var(--pi);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #0004}
-.ln{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:8px;font:600 15px/1.3 "Chakra Petch",ui-monospace,monospace;transition:background .15s}
+body[data-vis=notas] main,body[data-vis=notas] #hero{max-width:1720px}
+body[data-vis=notas] main{padding-left:max(2vw,10px);padding-right:max(2vw,10px)}
+.nb{--ink:var(--pi);--mute:var(--pm);--bg:var(--pp);--line:color-mix(in srgb,var(--pi) 20%,transparent);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,390px),1fr));gap:2px 20px;padding:14px 16px;background:var(--pp);color:var(--pi);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #0004}
+.ln{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:8px;font:600 15px/1.3 "Chakra Petch",ui-monospace,monospace;transition:background .15s}
 .ln:hover{background:color-mix(in srgb,var(--pi) 9%,transparent)}
-.ln .v{font-weight:700;white-space:nowrap;min-width:6ch;text-align:right;font-variant-numeric:tabular-nums}
-.ln .n{flex:1;overflow-wrap:anywhere}
-.ln i{font-style:normal;color:var(--mute)}.ln .tg{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;vertical-align:1px}
+.ln .v{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ln .n{flex:1;margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln i{font-style:normal;color:var(--mute)}.ln .tg{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 3px;vertical-align:1px}
 .ln.rdy .v,.ln.rdy .n{color:var(--ok)}.ln.act .n{color:var(--acc)}
 .ln.rs{border-left:3px solid var(--res)}.ln.rs .v,.ln.rs .n{color:var(--res)}
 .ln.nf .v{color:var(--mute)}
-.ln button{flex:none;min-height:30px;width:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:15px;font-weight:600}
+.ln button{flex:none;min-height:28px;width:28px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:15px;font-weight:600}
 .ln .u{width:auto;padding:0 8px;font-size:13px}
 .ln.rdy .u:not(:disabled){background:var(--ok);border-color:var(--ok);color:#fff}
 .ln.fl{animation:fl .7s}
 .ro .ln button{display:none}
-@media(max-width:600px){.nb{padding:10px 8px}.ln{font-size:14px;gap:4px;padding:4px 2px}.ln .v{min-width:0}.ln button{width:34px;min-height:34px}}
+@media(max-width:600px){.nb{padding:10px 8px}.ln{font-size:14px;gap:4px;padding:4px 2px}.ln .v{min-width:0}.ln .n{white-space:normal}.ln button{width:34px;min-height:34px}}
 </style>
 <script src="config.js"></script>
 <script>
@@ -460,8 +462,8 @@ function noteLine(m,Q){
   const x=m.ex,r=ready(m),ok=resOk(Q,m),can=canUse(Q,m),pronto=r&&ok;
   const lab=durOn(m)?'Parar':x&&x.type==='dur'?'Ativar':'Usar';
   return '<div class="ln'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
-   +'<span class="v">'+(m.max>0?m.cur+'/'+m.max:'—')+'</span>'
-   +'<span class="n">'+(x?'<i>= '+x.cur+'/'+x.max+(m.active?' ativo':'')+'</i> ':'')+esc(m.name)+(m.cost>0?' <i>('+m.cost+')</i>':'')+(m.max>0?' <i class="tg">'+(TR[m.trig]||'?')[0]+'</i>':'')+'</span>'
+   +'<span class="v">'+(m.max>0?m.cur+'/'+m.max:'—')+(x?'<i> = '+x.cur+'/'+x.max+'</i>':'')+'</span>'
+   +'<span class="n" title="'+esc(m.name)+'">'+(m.active?'<i>ativo · </i>':'')+esc(m.name)+(m.cost>0?' <i>('+m.cost+')</i>':'')+(m.max>0?' <i class="tg">'+(TR[m.trig]||'?')[0]+'</i>':'')+'</span>'
    +(m.max>0?'<button data-a="dec" aria-label="Tirar 1 ponto">−</button><button data-a="inc" aria-label="Somar 1 ponto">+</button>':'')
    +'<button class="u" data-a="use"'+(can?'':' disabled')+' title="'+esc(useLabel(Q,m))+'">'+lab+'</button><button data-a="edit" aria-label="Editar">✎</button></div>'}
 function emptyBox(h,p,btn){$('#app').innerHTML='<div class="empty"><h2>'+h+'</h2><p>'+p+'</p>'+(btn||'')+'</div>'}
@@ -681,7 +683,7 @@ function hero(){const h=$('#hero');
   h.innerHTML='<div class="hr">'+(f.lay==='simples'?'':'<button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>')
    +'<div class="tc"><div class="tt"><input id="ttl" maxlength="40" value="'+esc(f.name)+'" placeholder="'+esc(nome||'Título da ficha')+'"'+(ro?' disabled':'')+' aria-label="Título da ficha"></div>'
    +(ro?'':'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button></div>')+'</div></div>'}
-function render(){if(!FB_OK||(colKnown&&view))document.body.dataset.lay=PF(P()).lay;render0();hero()}
+function render(){if(!FB_OK||(colKnown&&view)){document.body.dataset.lay=PF(P()).lay;document.body.dataset.vis=PF(P()).vis}render0();hero()}
 function fit(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72))};i.src=r.result};r.readAsDataURL(file)}
 function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<input type="file" id="pf" accept="image/*"></div><div class="fd">Ou link direto da imagem (Pinterest etc.)<input id="pu" placeholder="https://i.pinimg.com/..." value="'+(/^http/.test(cur)?esc(cur):'')+'"></div><div class="bt"><button type="button" class="dg" id="pr">Remover</button><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="pk">Usar link</button></div>');
   $('#pf').onchange=e=>{const f=e.target.files[0];if(f)fit(f,max,u=>{closeM();cb(u)})};
