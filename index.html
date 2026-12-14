@@ -336,7 +336,9 @@ body[data-vis=notas] main{padding-left:max(2vw,10px);padding-right:max(2vw,10px)
 @media(max-width:600px){.nb{padding:10px 8px}.ln{font-size:14px;gap:4px;padding:4px 2px}.ln .v{min-width:0}.ln .n{white-space:normal}.ln button{width:34px;min-height:34px}}
 </style>
 <style>
-.hb.vw{align-items:center}.ovl{width:100%;text-align:center;font-size:13px;color:var(--mute)}
+.hb.vw{align-items:center}
+.gb.mst{background:#e0a100;color:#1a1208}.gb.mst:hover{background:#f0b400}.mst2{color:#e0a100;font-weight:600}
+body:has(.mst2) .bar0{box-shadow:inset 0 -4px 0 #e0a100,0 6px 20px #0003}.ovl{width:100%;text-align:center;font-size:13px;color:var(--mute)}
 </style>
 <script src="config.js"></script>
 <script>
@@ -344,6 +346,8 @@ body[data-vis=notas] main{padding-left:max(2vw,10px);padding-right:max(2vw,10px)
 /* A configuração do Firebase fica no arquivo config.js (veja o LEIA-ME) */
 const FIREBASE=window.FIREBASE_CONFIG||{apiKey:''};
 const DONO=(window.DONO_EMAIL||'').trim().toLowerCase();
+/* Mestres: podem entrar no "modo edição" da aba de qualquer jogador (precisa estar igual nas regras do Firestore) */
+const MESTRES=['piscalampada@gmail.com'].concat(window.MESTRES_EMAILS||[]).map(e=>String(e).trim().toLowerCase());
 
 const KEY='rpg-recargas-v1';
 const TR={turno:'Turno',esquiva:'Esquiva',ataque:'Ataque',manual:'Manual'};
@@ -365,18 +369,22 @@ function load(k){try{const r=localStorage.getItem(lkey(k));return r?fix(JSON.par
 const SEED={"v": 1, "t": 0, "styles": [{"id": "s1", "name": "Meu personagem", "col": false}], "moves": [{"id": "m1", "name": "Dança", "style": "s1", "trig": "turno", "max": 20, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m2", "name": "Megaton", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "usos", "max": 4, "start": 4, "cur": 4, "trig": "turno"}}, {"id": "m3", "name": "Desafio", "style": "s1", "trig": "turno", "max": 30, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m4", "name": "Esquiva lateral", "style": "s1", "trig": "turno", "max": 25, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m5", "name": "Floreio", "style": "s1", "trig": "turno", "max": 40, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m6", "name": "Carga Reflexo", "style": "s1", "trig": "esquiva", "max": 2, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m7", "name": "Rastro Lâmina", "style": "s1", "trig": "turno", "max": 17, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m8", "name": "X", "style": "s1", "trig": "esquiva", "max": 53, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "dur", "max": 30, "start": 30, "cur": 30, "trig": "esquiva"}}, {"id": "m9", "name": "Mãe", "style": "s1", "trig": "turno", "max": 26, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m10", "name": "Parry", "style": "s1", "trig": "turno", "max": 9, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": {"type": "cargas", "max": 2, "start": 0, "cur": 0, "trig": "turno"}}, {"id": "m11", "name": "Patriarca", "style": "s1", "trig": "ataque", "max": 6, "start": 0, "cur": 0, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m12", "name": "Burststep", "style": "s1", "trig": "turno", "max": 15, "start": 15, "cur": 15, "keep": false, "desc": "", "active": false, "ex": null}, {"id": "m13", "name": "Terminação Absoluta", "style": "s1", "trig": "ataque", "max": 90, "start": 0, "cur": 0, "keep": true, "desc": "", "active": false, "ex": null}], "cnt": {"turno": 0, "esquiva": 0, "ataque": 0}};
 let S=FB_OK?empty():(load('')||fix(clone(SEED)));
 let hist=[],saveT=null,flash=new Set(),editing=null,editingStyle=null,ro=false,writing=false,again=false,saveErr='';
+let editUid=null,editNome='',meuS=null,pend=false,isMestre=false;
 let fb=null,docs=new Map(),legacy=null,colKnown=false,myUid=null,myNome='',isDono=false,curUser=null,creating=false,firstAuth=true;
 let view=decodeURIComponent(location.hash.slice(1));
 
 const nomeAtual=()=>myNome||S.nome||((curUser&&curUser.displayName)||'Jogador').split(' ')[0].slice(0,24);
-const P=()=>(!FB_OK||view===myUid)?S:(docs.get(view)?docs.get(view).S:empty());
+const alvo=()=>editUid||myUid;
+const P=()=>(!FB_OK||view===myUid||(editUid&&view===editUid))?S:(docs.get(view)?docs.get(view).S:empty());
 function setSync(t){$('#sync').textContent=t}
 function snap(){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()}
-function saveLocal(){try{localStorage.setItem(lkey(FB_OK?myUid:''),JSON.stringify(S))}catch(e){}}
-function commit(){if(ro)return render();S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:nomeAtual(),t:S.t,S});
+function saveLocal(){if(editUid)return;try{localStorage.setItem(lkey(FB_OK?myUid:''),JSON.stringify(S))}catch(e){}}
+function commit(){if(ro)return render();S.t=Date.now();saveLocal();mark();
   clearTimeout(saveT);saveT=setTimeout(push,250);render()}
+function mark(){if(FB_OK&&myUid){docs.set(alvo(),{nome:editUid?editNome:nomeAtual(),t:S.t,S});pend=true}}
 async function push(){if(!FB_OK||!myUid||!fb)return;if(writing){again=true;return}writing=true;
-  try{await fb.F.setDoc(fb.F.doc(fb.db,'paineis',myUid),{s:JSON.stringify(S),t:S.t,nome:(myNome=nomeAtual())});if(saveErr){saveErr='';refresh()}}
+  const id=alvo(),data={s:JSON.stringify(S),t:S.t,nome:editUid?editNome:(myNome=nomeAtual())};pend=false;
+  try{await fb.F.setDoc(fb.F.doc(fb.db,'paineis',id),data);if(saveErr){saveErr='';refresh()}}
   catch(e){saveErr=e.code||'erro';refresh()}
   writing=false;if(again){again=false;push()}}
 
@@ -496,20 +504,28 @@ function renderTabs(){const t=$('#tabs');if(!FB_OK){t.innerHTML='';return}
   t.innerHTML=ids.map(id=>'<button data-a="tab" data-u="'+esc(id)+'" class="'+(id===view?'on':'')+'">'+esc(nm(id))+(id===myUid?' (você)':'')+'</button>').join('')}
 function refresh(){
   if(FB_OK){if(colKnown&&view!==myUid&&!docs.has(view))view=myUid||[...docs.keys()][0]||'';
-    ro=!myUid||view!==myUid;
+    if(editUid&&(view!==editUid||!docs.has(editUid)))exitEdit();
+    ro=!myUid||(view!==myUid&&view!==editUid);
     if(view&&decodeURIComponent(location.hash.slice(1))!==view)history.replaceState(null,'','#'+encodeURIComponent(view))}
   else ro=false;
   document.body.classList.toggle('ro',ro);
   $('#login').textContent=curUser?'Sair':'Entrar com Google';
-  $('#deltab').style.display=FB_OK&&isDono&&ro&&docs.has(view)?'inline-flex':'none';
+  $('#deltab').style.display=FB_OK&&(isDono||isMestre)&&ro&&docs.has(view)?'inline-flex':'none';
   const nome=FB_OK&&docs.get(view)?docs.get(view).nome:'';
-  $('#who').textContent=!FB_OK?'Clique num gatilho para carregar todos os movimentos ligados a ele':ro?(nome?'Aba de '+nome:'Modo espectador'):'Sua aba'+(myNome?' · '+myNome:'');
+  $('#who').textContent=editUid?'Modo mestre · editando '+editNome:!FB_OK?'Clique num gatilho para carregar todos os movimentos ligados a ele':ro?(nome?'Aba de '+nome:'Modo espectador'):'Sua aba'+(myNome?' · '+myNome:'');
   renderTabs();render();
   setSync(!FB_OK?'Salvo neste navegador (Firebase ainda não configurado)':!colKnown?'Conectando…':
     !ro&&saveErr?'⚠ Erro ao salvar ('+saveErr+') — os outros não estão vendo. Confira as regras do Firestore.':
-    !ro?'Sua aba · ao vivo, quem tem o link vê suas mudanças':
+    !ro&&editUid?'Modo edição · '+editNome+' vê suas mudanças ao vivo':!ro?'Sua aba · ao vivo, quem tem o link vê suas mudanças':
     !docs.size?(curUser?'Criando sua aba…':'Entre com Google para criar a sua aba'):
     'Vendo a aba de '+nome+' · atualiza ao vivo'+(curUser?'':' · entre com Google para ter a sua'))}
+function enterEdit(){const d=docs.get(view);if(!d||!isMestre||view===myUid)return;
+  clearTimeout(saveT);meuS=S;editUid=view;editNome=d.nome;S=fix(clone(d.S));hist=[];saveErr='';heroKey='';refresh();
+  toast('Modo edição: o que você mudar vai para a ficha de '+d.nome)}
+function exitEdit(){if(!editUid)return;const id=editUid;clearTimeout(saveT);
+  if(pend&&fb)fb.F.setDoc(fb.F.doc(fb.db,'paineis',id),{s:JSON.stringify(S),t:S.t,nome:editNome}).catch(e=>toast('Não deu para salvar a última mudança ('+(e.code||'erro')+')'));
+  pend=false;editUid=null;S=meuS||empty();meuS=null;const mine=docs.get(myUid);if(mine&&mine.t>(S.t||0))S=fix(clone(mine.S));
+  hist=[];saveErr='';heroKey='';refresh()}
 function ensureMine(){if(!myUid||!colKnown||creating||docs.has(myUid))return;
   creating=true;
   S=(isDono&&legacy&&legacy.s)?fix(JSON.parse(legacy.s)):(load(myUid)||empty());
@@ -600,8 +616,8 @@ function confirmM(title,text,label,fn){openM('<h3>'+esc(title)+'</h3><p style="m
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(a==='login'){if(!fb)return;if(curUser)fb.U.signOut(fb.auth);else fb.U.signInWithPopup(fb.auth,new fb.U.GoogleAuthProvider()).catch(e=>toast('Não deu para entrar ('+(e.code||'erro')+')'));return}
-  if(a==='tab'){view=b.dataset.u;flash.clear();refresh();return}
-  if(a==='deltab'){const d=docs.get(view);if(!d||!isDono)return;const id=view;
+  if(a==='tab'){if(editUid&&b.dataset.u!==editUid)exitEdit();view=b.dataset.u;flash.clear();refresh();return}
+  if(a==='deltab'){const d=docs.get(view);if(!d||!(isDono||isMestre))return;const id=view;
     return confirmM('Remover a aba de '+d.nome+'?','A aba some para todo mundo e não dá para desfazer. Se a pessoa entrar de novo, ganha uma aba vazia.','Remover',()=>fb.F.deleteDoc(fb.F.doc(fb.db,'paineis',id)).then(()=>toast('Aba removida'),e=>toast('Não deu para remover ('+(e.code||'erro')+')')))}
   if(ro&&a==='fold'){const sc=b.closest('.sec');if(sc)sc.classList.toggle('col');return}
   if(ro&&!['info','close'].includes(a))return;
@@ -636,8 +652,8 @@ document.addEventListener('click',ev=>{
   if(a==='edit'){editing=m;return m.info?infoForm(m):moveForm(m)}
 });
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a=info]');if(b&&ro){const c=b.closest('.mv');if(c)c.classList.toggle('open')}});
-function numFormName(){openM('<h3>Nome da sua aba</h3><form id="nf"><div class="fd">Nome que os outros veem<input id="n-nm" maxlength="24" required value="'+esc(myNome)+'" placeholder="Ex.: Vini"></div><div class="bt"><button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
-  $('#nf').onsubmit=ev=>{ev.preventDefault();const v=$('#n-nm').value.trim();if(!v)return;myNome=v;S.nome=v;closeM();commit();refresh()}}
+function numFormName(){openM('<h3>Nome da sua aba</h3><form id="nf"><div class="fd">Nome que os outros veem<input id="n-nm" maxlength="24" required value="'+esc(editUid?editNome:myNome)+'" placeholder="Ex.: Vini"></div><div class="bt"><button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
+  $('#nf').onsubmit=ev=>{ev.preventDefault();const v=$('#n-nm').value.trim();if(!v)return;if(editUid)editNome=v;else myNome=v;S.nome=v;closeM();commit();refresh()}}
 $('#ov').addEventListener('click',ev=>{if(ev.target.id==='ov')closeM()});
 document.addEventListener('keydown',ev=>{
   if(ev.key==='Escape'&&$('#ov').classList.contains('on'))return closeM();
@@ -645,7 +661,7 @@ document.addEventListener('keydown',ev=>{
   if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'){ev.preventDefault();document.querySelector('[data-a=undo]').click();return}
   if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
   const k={t:'turno',e:'esquiva',a:'ataque'}[ev.key.toLowerCase()];if(k)trigger(k)});
-addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(h&&h!==view){view=h;refresh()}});
+addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(h&&h!==view){if(editUid&&h!==editUid)exitEdit();view=h;refresh()}});
 const tip=$('#tip');
 document.addEventListener('mouseover',ev=>{const c=ev.target.closest&&ev.target.closest('.mv[data-desc],.ln[data-desc]');if(c&&!ev.target.closest('button')){tip.textContent=c.dataset.desc;tip.style.display='block'}else tip.style.display='none'});
 document.addEventListener('mousemove',ev=>{if(tip.style.display!=='block')return;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=clamp(ev.clientX+14,8,innerWidth-w-8)+'px';tip.style.top=(ev.clientY+h+24>innerHeight?ev.clientY-h-12:ev.clientY+18)+'px'});
@@ -689,11 +705,11 @@ function syncTh(t){const b=document.body;if(!TH[t])t='cyber';
 function hero(){const h=$('#hero');
   if(FB_OK&&(!colKnown||!view)){h.innerHTML='';heroKey='';return}
   const f=PE(P()),nome=FB_OK&&docs.get(view)?docs.get(view).nome:'';syncTh(f.th);
-  const key=[ro,view,ovOn(),f.name,f.img,f.th,f.lay,f.vis,nome,document.body.dataset.th].join('|');
+  const key=[ro,view,editUid,isMestre,ovOn(),f.name,f.img,f.th,f.lay,f.vis,nome,document.body.dataset.th].join('|');
   if(key===heroKey||(document.activeElement&&document.activeElement.id==='ttl'))return;heroKey=key;
   h.innerHTML='<div class="hr">'+(f.lay==='simples'?'':'<button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>')
    +'<div class="tc"><div class="tt"><input id="ttl" maxlength="40" value="'+esc(f.name)+'" placeholder="'+esc(nome||'Título da ficha')+'"'+(ro?' disabled':'')+' aria-label="Título da ficha"></div>'
-   +(ro?((FB_OK&&view)?'<div class="hb vw"><span class="ovl">Ver do meu jeito (só para mim):</span><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button>'+(ovOn()?'<button class="gb rs" data-x="vreset">Voltar ao original</button>':'')+'</div>':''):'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button></div>')+'</div></div>'}
+   +(isMestre&&ro&&view&&view!==myUid?'<div class="hb"><button class="gb mst" data-x="medit">✎ Modo edição</button></div>':'')+(editUid?'<div class="hb"><span class="ovl mst2">Modo mestre: editando a ficha de '+esc(editNome)+'</span><button class="gb mst" data-x="mexit">👁 Modo visualização</button></div>':'')+(ro?((FB_OK&&view)?'<div class="hb vw"><span class="ovl">Ver do meu jeito (só para mim):</span><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button>'+(ovOn()?'<button class="gb rs" data-x="vreset">Voltar ao original</button>':'')+'</div>':''):'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button></div>')+'</div></div>'}
 function render(){if(!FB_OK||(colKnown&&view)){const e=PE(P());document.body.dataset.lay=e.lay;document.body.dataset.vis=e.vis}render0();hero()}
 function fit(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72))};i.src=r.result};r.readAsDataURL(file)}
 function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<input type="file" id="pf" accept="image/*"></div><div class="fd">Ou link direto da imagem (Pinterest etc.)<input id="pu" placeholder="https://i.pinimg.com/..." value="'+(/^http/.test(cur)?esc(cur):'')+'"></div><div class="bt"><button type="button" class="dg" id="pr">Remover</button><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="pk">Usar link</button></div>');
@@ -702,6 +718,7 @@ function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<in
 function setImg(o,u){snap();const old=o.img;o.img=cleanImg(u);if(JSON.stringify(S).length>950000){o.img=old;hist.pop();return toast('Muitas fotos enviadas do computador: use o link da imagem para esta.')}commit()}
 function themeM(){openM('<h3>Estilo da ficha</h3><div class="tpg">'+Object.entries(TH).map(([k,v])=>'<button type="button" class="tp'+(k===PE(P()).th?' on':'')+'" data-x="tp" data-t="'+k+'" data-th="'+k+'"><span>'+v.e[0]+'</span>'+v.n+'</button>').join('')+'</div><div class="bt"><button type="button" data-a="close">Fechar</button></div>')}
 document.addEventListener('click',ev=>{burst(ev);const b=ev.target.closest('[data-x]');if(!b)return;
+  if(b.dataset.x==='medit')return enterEdit();if(b.dataset.x==='mexit')return exitEdit();
   if(ro){if(!FB_OK||!view)return;const x=b.dataset.x,e=PE(P());
     if(x==='th')return themeM();
     if(x==='tp'){closeM();return setOv('th',b.dataset.t)}
@@ -721,7 +738,7 @@ function burst(ev){if(simple())return;for(let i=0;i<7;i++)part(em(),'pop',900,ev
 document.addEventListener('mousedown',ev=>{if(ev.target.closest('.tb2'))ev.preventDefault()});
 document.addEventListener('paste',ev=>{if(ev.target.closest&&ev.target.closest('.ne')){ev.preventDefault();document.execCommand('insertText',false,ev.clipboardData.getData('text/plain'))}});
 document.addEventListener('focusout',ev=>{const n=ev.target.closest&&ev.target.closest('.ne');if(!n||ro)return;const m=S.moves.find(v=>v.id===n.closest('.mv').dataset.id),h=clean(n.innerHTML);
-  if(m&&h!==clean(m.note||'')){snap();m.note=h;S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:nomeAtual(),t:S.t,S});clearTimeout(saveT);saveT=setTimeout(push,250)}});
+  if(m&&h!==clean(m.note||'')){snap();m.note=h;S.t=Date.now();saveLocal();mark();clearTimeout(saveT);saveT=setTimeout(push,250)}});
 document.addEventListener('change',ev=>{if(ev.target.id==='ttl'&&!ro){const v=ev.target.value.trim().slice(0,40);if(v!==PF(S).name){snap();PF(S).name=v;commit()}}});
 let mt=0;document.addEventListener('mousemove',ev=>{
   [...$('#bg').children].forEach(s=>{const r=s.getBoundingClientRect(),dx=r.left+r.width/2-ev.clientX,dy=r.top+r.height/2-ev.clientY,d=Math.hypot(dx,dy)||1;
@@ -837,7 +854,8 @@ else{refresh();
       qs.forEach(d=>{const v=d.data();if(d.id==='principal'){legacy=v;return}seen.add(d.id);
         let st;try{st=fix(JSON.parse(v.s))}catch(e){st=empty()}docs.set(d.id,{nome:String(v.nome||'Jogador').slice(0,24),t:v.t||0,S:st})});
       for(const id of [...docs.keys()])if(!seen.has(id)&&id!==myUid)docs.delete(id);
-      if(myUid&&docs.has(myUid)){const mine=docs.get(myUid);if(!myNome)myNome=mine.S.nome||mine.nome;
+      if(editUid&&docs.has(editUid)){const d=docs.get(editUid);if(d.t>(S.t||0)){S=fix(clone(d.S));editNome=d.nome}docs.set(editUid,{nome:editNome,t:S.t,S})}
+      else if(myUid&&docs.has(myUid)){const mine=docs.get(myUid);if(!myNome)myNome=mine.S.nome||mine.nome;
         if(mine.t>(S.t||0)||(!S.moves.length&&!S.styles.length&&mine.S.moves.length)){S=fix(clone(mine.S));myNome=mine.nome;saveLocal()}
         else if(mine.t<(S.t||0)&&creating===false){creating=true;push()}
         docs.set(myUid,{nome:nomeAtual(),t:S.t,S})}
@@ -845,8 +863,8 @@ else{refresh();
       const nv=docs.get(view);if(before&&nv&&nv!==oldV)flash=new Set(nv.S.moves.filter(m=>ready(m)&&!before.has(m.id)).map(m=>m.id));
       ensureMine();refresh()},
       e=>setSync('Erro ao ler os dados ('+(e.code||'')+') — confira as regras do Firestore'));
-    U.onAuthStateChanged(auth,u=>{const was=myUid;curUser=u;myUid=u?u.uid:null;isDono=!!(u&&u.email&&u.email.toLowerCase()===DONO);
-      if(myUid!==was){hist=[];saveErr='';creating=false}
+    U.onAuthStateChanged(auth,u=>{const was=myUid;curUser=u;myUid=u?u.uid:null;isDono=!!(u&&u.email&&u.email.toLowerCase()===DONO);isMestre=!!(u&&u.email&&MESTRES.includes(u.email.toLowerCase()));
+      if(myUid!==was){hist=[];saveErr='';creating=false;editUid=null;meuS=null;pend=false}
       if(u){const mine=docs.get(myUid);S=load(myUid)||empty();
         if(mine&&mine.t>=(S.t||0)){S=fix(clone(mine.S));myNome=mine.S.nome||mine.nome}else if(mine){myNome=mine.S.nome||mine.nome;creating=true;push()}
         if(!(firstAuth&&view&&view!==myUid))view=myUid}
