@@ -315,6 +315,24 @@ body[data-lay=simples] .mv.info .bn{margin:-12px -14px 0;border-radius:12px 12px
 body[data-lay=simples] .mv.info .cc{display:none}
 body[data-lay=simples] .hr{gap:12px}
 </style>
+<style>
+/* ---------- visualização bloco de notas ---------- */
+.nb{--ink:var(--pi);--mute:var(--pm);--bg:var(--pp);--line:color-mix(in srgb,var(--pi) 20%,transparent);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:2px 20px;padding:14px 16px;background:var(--pp);color:var(--pi);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #0004}
+.ln{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:8px;font:600 15px/1.3 "Chakra Petch",ui-monospace,monospace;transition:background .15s}
+.ln:hover{background:color-mix(in srgb,var(--pi) 9%,transparent)}
+.ln .v{font-weight:700;white-space:nowrap;min-width:6ch;text-align:right;font-variant-numeric:tabular-nums}
+.ln .n{flex:1;overflow-wrap:anywhere}
+.ln i{font-style:normal;color:var(--mute)}.ln .tg{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;vertical-align:1px}
+.ln.rdy .v,.ln.rdy .n{color:var(--ok)}.ln.act .n{color:var(--acc)}
+.ln.rs{border-left:3px solid var(--res)}.ln.rs .v,.ln.rs .n{color:var(--res)}
+.ln.nf .v{color:var(--mute)}
+.ln button{flex:none;min-height:30px;width:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:15px;font-weight:600}
+.ln .u{width:auto;padding:0 8px;font-size:13px}
+.ln.rdy .u:not(:disabled){background:var(--ok);border-color:var(--ok);color:#fff}
+.ln.fl{animation:fl .7s}
+.ro .ln button{display:none}
+@media(max-width:600px){.nb{padding:10px 8px}.ln{font-size:14px;gap:4px;padding:4px 2px}.ln .v{min-width:0}.ln button{width:34px;min-height:34px}}
+</style>
 <script src="config.js"></script>
 <script>
 {
@@ -335,7 +353,7 @@ function fix(s){if(!s||!Array.isArray(s.moves))return empty();s.styles=s.styles|
   for(const m of s.moves){m.cost=+m.cost||0;if(!(m.max>=0))m.max=1}
   for(const st of s.styles){if(st.res&&!st.res.nome)st.res.nome='Energia'}
   for(const m of s.moves)m.img=cleanImg(m.img);
-  const p=s.perfil=Object.assign({name:'',img:'',th:'cyber',lay:'img'},s.perfil);if(p.lay!=='simples')p.lay='img';p.name=String(p.name||'').slice(0,40);p.img=cleanImg(p.img);if(!/^(demon|angel|summer|night|macabre|cute|nature|apoc|cyber|yeiku)$/.test(p.th))p.th='cyber';return s}
+  const p=s.perfil=Object.assign({name:'',img:'',th:'cyber',lay:'img',vis:'cards'},s.perfil);if(p.lay!=='simples')p.lay='img';if(p.vis!=='notas')p.vis='cards';p.name=String(p.name||'').slice(0,40);p.img=cleanImg(p.img);if(!/^(demon|angel|summer|night|macabre|cute|nature|apoc|cyber|yeiku)$/.test(p.th))p.th='cyber';return s}
 const FB_OK=!!FIREBASE.apiKey&&!/COLE/.test(FIREBASE.apiKey);
 const lkey=k=>k?KEY+':'+k:KEY;
 function load(k){try{const r=localStorage.getItem(lkey(k));return r?fix(JSON.parse(r)):null}catch(e){return null}}
@@ -433,6 +451,19 @@ function card(m,Q){
 function resBar(st){const r=st.res;if(!r)return'';
   return '<div class="res"><span class="rn">'+esc(r.nome)+'</span>'+(r.max?'<div class="pb"><i style="width:'+clamp(r.cur/r.max*100,0,100)+'%"></i></div>':'')
    +'<b>'+r.cur+(r.max?' / '+r.max:'')+'</b><button class="sq" data-a="rdec" aria-label="Tirar 1">−</button><button class="sq" data-a="rinc" aria-label="Somar 1">+</button><button data-a="radj">Ajustar</button></div>'}
+/* ---------- modo bloco de notas: uma linha por movimento ---------- */
+function resLine(st){const r=st.res;
+  return '<div class="ln rs" data-sid="'+esc(st.id)+'"><span class="v">'+r.cur+(r.max?'/'+r.max:'')+'</span><span class="n">'+esc(r.nome)+'</span>'
+   +'<button data-a="rdec" aria-label="Tirar 1">−</button><button data-a="rinc" aria-label="Somar 1">+</button><button data-a="radj" aria-label="Ajustar">✎</button></div>'}
+function noteLine(m,Q){
+  if(m.info)return '<div class="ln nf" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'><span class="v">•</span><span class="n">'+esc(m.name)+'</span><button data-a="edit" aria-label="Editar">✎</button></div>';
+  const x=m.ex,r=ready(m),ok=resOk(Q,m),can=canUse(Q,m),pronto=r&&ok;
+  const lab=durOn(m)?'Parar':x&&x.type==='dur'?'Ativar':'Usar';
+  return '<div class="ln'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
+   +'<span class="v">'+(m.max>0?m.cur+'/'+m.max:'—')+'</span>'
+   +'<span class="n">'+(x?'<i>= '+x.cur+'/'+x.max+(m.active?' ativo':'')+'</i> ':'')+esc(m.name)+(m.cost>0?' <i>('+m.cost+')</i>':'')+(m.max>0?' <i class="tg">'+(TR[m.trig]||'?')[0]+'</i>':'')+'</span>'
+   +(m.max>0?'<button data-a="dec" aria-label="Tirar 1 ponto">−</button><button data-a="inc" aria-label="Somar 1 ponto">+</button>':'')
+   +'<button class="u" data-a="use"'+(can?'':' disabled')+' title="'+esc(useLabel(Q,m))+'">'+lab+'</button><button data-a="edit" aria-label="Editar">✎</button></div>'}
 function emptyBox(h,p,btn){$('#app').innerHTML='<div class="empty"><h2>'+h+'</h2><p>'+p+'</p>'+(btn||'')+'</div>'}
 function render0(){const Q=P();
   $('#trg').innerHTML=TK.map((k,i)=>'<button class="tb '+k+'" data-a="trig" data-k="'+k+'"><span style="font:inherit;opacity:1">+ '+TR[k]+'</span><span>'+(Q.cnt[k]||0)+'<i class="nl" style="font-style:normal"> nesta luta</i> <kbd>'+'TEA'[i]+'</kbd></span></button>').join('');
@@ -445,6 +476,7 @@ function render0(){const Q=P();
   const groups=Q.styles.map(s=>({s,ms:Q.moves.filter(m=>m.style===s.id)}));
   const loose=Q.moves.filter(m=>!ids.has(m.style));
   if(loose.length)groups.push({s:{id:'',name:'Sem estilo'},ms:loose});
+  if(PF(Q).vis==='notas'){$('#app').innerHTML='<div class="nb">'+groups.map(({s,ms})=>(s.res?resLine(s):'')+ms.map(m=>noteLine(m,Q)).join('')).join('')+'</div>';flash.clear();return}
   $('#app').innerHTML=groups.map(({s,ms})=>{const rc=ms.filter(m=>ready(m)&&resOk(Q,m)).length;
     return '<section class="sec'+(s.col?' col':'')+'" data-sid="'+esc(s.id)+'"><div class="sh"><h2 data-a="fold"><span class="cv">▼</span>'+esc(s.name)+(rc?' <span class="rc">'+rc+' pronto'+(rc>1?'s':'')+'</span>':'')+'</h2>'
      +'<button class="lk" data-a="newMove">+ Movimento</button><button class="lk" data-a="newInfo">+ Descrição</button>'+(s.id?'<button class="lk" data-a="editStyle">Editar estilo</button>':'')+resBar(s)+'</div>'
@@ -567,8 +599,8 @@ document.addEventListener('click',ev=>{
     return confirmM('Remover a aba de '+d.nome+'?','A aba some para todo mundo e não dá para desfazer. Se a pessoa entrar de novo, ganha uma aba vazia.','Remover',()=>fb.F.deleteDoc(fb.F.doc(fb.db,'paineis',id)).then(()=>toast('Aba removida'),e=>toast('Não deu para remover ('+(e.code||'erro')+')')))}
   if(ro&&a==='fold'){const sc=b.closest('.sec');if(sc)sc.classList.toggle('col');return}
   if(ro&&!['info','close'].includes(a))return;
-  const card=b.closest('.mv'),m=card&&S.moves.find(x=>x.id===card.dataset.id);
-  const sec=b.closest('.sec'),st=sec&&S.styles.find(s=>s.id===sec.dataset.sid);
+  const card=b.closest('.mv,.ln[data-id]'),m=card&&S.moves.find(x=>x.id===card.dataset.id);
+  const sec=b.closest('.sec,[data-sid]'),st=sec&&S.styles.find(s=>s.id===sec.dataset.sid);
   if(a==='trig')return trigger(b.dataset.k);
   if(a==='undo'){if(!hist.length)return toast('Nada para desfazer');S=fix(JSON.parse(hist.pop()));commit();return toast('Desfeito')}
   if(a==='newStyle')return styleForm(null);
@@ -609,11 +641,11 @@ document.addEventListener('keydown',ev=>{
   const k={t:'turno',e:'esquiva',a:'ataque'}[ev.key.toLowerCase()];if(k)trigger(k)});
 addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(h&&h!==view){view=h;refresh()}});
 const tip=$('#tip');
-document.addEventListener('mouseover',ev=>{const c=ev.target.closest&&ev.target.closest('.mv[data-desc]');if(c&&!ev.target.closest('button')){tip.textContent=c.dataset.desc;tip.style.display='block'}else tip.style.display='none'});
+document.addEventListener('mouseover',ev=>{const c=ev.target.closest&&ev.target.closest('.mv[data-desc],.ln[data-desc]');if(c&&!ev.target.closest('button')){tip.textContent=c.dataset.desc;tip.style.display='block'}else tip.style.display='none'});
 document.addEventListener('mousemove',ev=>{if(tip.style.display!=='block')return;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=clamp(ev.clientX+14,8,innerWidth-w-8)+'px';tip.style.top=(ev.clientY+h+24>innerHeight?ev.clientY-h-12:ev.clientY+18)+'px'});
 
 /* ---------- estilos por ficha, imagens e efeitos ---------- */
-const PF=Q=>Q.perfil||(Q.perfil={name:'',img:'',th:'cyber',lay:'img'});
+const PF=Q=>Q.perfil||(Q.perfil={name:'',img:'',th:'cyber',lay:'img',vis:'cards'});
 const simple=()=>document.body.dataset.lay==='simples';
 const TH={
 demon:{n:'Demoníaco',e:['🔥','😈','🩸','🔥'],g:'linear-gradient(to top,#ff2a00,#ff9a1a 55%,#2a0000)',k:'wu',m:'rise'},
@@ -644,11 +676,11 @@ function syncTh(t){const b=document.body;if(!TH[t])t='cyber';
 function hero(){const h=$('#hero');
   if(FB_OK&&(!colKnown||!view)){h.innerHTML='';heroKey='';return}
   const f=PF(P()),nome=FB_OK&&docs.get(view)?docs.get(view).nome:'';syncTh(f.th);
-  const key=[ro,f.name,f.img,f.th,f.lay,nome,document.body.dataset.th].join('|');
+  const key=[ro,f.name,f.img,f.th,f.lay,f.vis,nome,document.body.dataset.th].join('|');
   if(key===heroKey||(document.activeElement&&document.activeElement.id==='ttl'))return;heroKey=key;
   h.innerHTML='<div class="hr">'+(f.lay==='simples'?'':'<button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>')
    +'<div class="tc"><div class="tt"><input id="ttl" maxlength="40" value="'+esc(f.name)+'" placeholder="'+esc(nome||'Título da ficha')+'"'+(ro?' disabled':'')+' aria-label="Título da ficha"></div>'
-   +(ro?'':'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button></div>')+'</div></div>'}
+   +(ro?'':'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button></div>')+'</div></div>'}
 function render(){if(!FB_OK||(colKnown&&view))document.body.dataset.lay=PF(P()).lay;render0();hero()}
 function fit(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72))};i.src=r.result};r.readAsDataURL(file)}
 function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<input type="file" id="pf" accept="image/*"></div><div class="fd">Ou link direto da imagem (Pinterest etc.)<input id="pu" placeholder="https://i.pinimg.com/..." value="'+(/^http/.test(cur)?esc(cur):'')+'"></div><div class="bt"><button type="button" class="dg" id="pr">Remover</button><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="pk">Usar link</button></div>');
@@ -658,6 +690,7 @@ function setImg(o,u){snap();const old=o.img;o.img=cleanImg(u);if(JSON.stringify(
 function themeM(){openM('<h3>Estilo da ficha</h3><div class="tpg">'+Object.entries(TH).map(([k,v])=>'<button type="button" class="tp'+(k===PF(S).th?' on':'')+'" data-x="tp" data-t="'+k+'" data-th="'+k+'"><span>'+v.e[0]+'</span>'+v.n+'</button>').join('')+'</div><div class="bt"><button type="button" data-a="close">Fechar</button></div>')}
 document.addEventListener('click',ev=>{burst(ev);const b=ev.target.closest('[data-x]');if(!b||ro)return;const x=b.dataset.x,cd=b.closest('.mv'),m=cd&&S.moves.find(v=>v.id===cd.dataset.id);
   if(x==='th')return themeM();
+  if(x==='vis'){snap();const p=PF(S);p.vis=p.vis==='notas'?'cards':'notas';heroKey='';commit();return toast(p.vis==='notas'?'Visualização: bloco de notas':'Visualização: cards')}
   if(x==='lay'){snap();const p=PF(S);p.lay=p.lay==='simples'?'img':'simples';heroKey='';commit();return toast(p.lay==='simples'?'Layout simples: sem imagens':'Layout com imagens')}
   if(x==='tp'){closeM();const p=PF(S);if(p.th!==b.dataset.t){snap();p.th=b.dataset.t;commit()}return}
   if(x==='av')return pick(PF(S).img,320,u=>setImg(PF(S),u));
