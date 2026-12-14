@@ -365,14 +365,15 @@ let hist=[],saveT=null,flash=new Set(),editing=null,editingStyle=null,ro=false,w
 let fb=null,docs=new Map(),legacy=null,colKnown=false,myUid=null,myNome='',isDono=false,curUser=null,creating=false,firstAuth=true;
 let view=decodeURIComponent(location.hash.slice(1));
 
+const nomeAtual=()=>myNome||S.nome||((curUser&&curUser.displayName)||'Jogador').split(' ')[0].slice(0,24);
 const P=()=>(!FB_OK||view===myUid)?S:(docs.get(view)?docs.get(view).S:empty());
 function setSync(t){$('#sync').textContent=t}
 function snap(){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()}
 function saveLocal(){try{localStorage.setItem(lkey(FB_OK?myUid:''),JSON.stringify(S))}catch(e){}}
-function commit(){if(ro)return render();S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:myNome,t:S.t,S});
+function commit(){if(ro)return render();S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:nomeAtual(),t:S.t,S});
   clearTimeout(saveT);saveT=setTimeout(push,250);render()}
 async function push(){if(!FB_OK||!myUid||!fb)return;if(writing){again=true;return}writing=true;
-  try{await fb.F.setDoc(fb.F.doc(fb.db,'paineis',myUid),{s:JSON.stringify(S),t:S.t,nome:myNome});if(saveErr){saveErr='';refresh()}}
+  try{await fb.F.setDoc(fb.F.doc(fb.db,'paineis',myUid),{s:JSON.stringify(S),t:S.t,nome:(myNome=nomeAtual())});if(saveErr){saveErr='';refresh()}}
   catch(e){saveErr=e.code||'erro';refresh()}
   writing=false;if(again){again=false;push()}}
 
@@ -509,7 +510,7 @@ function refresh(){
 function ensureMine(){if(!myUid||!colKnown||creating||docs.has(myUid))return;
   creating=true;
   S=(isDono&&legacy&&legacy.s)?fix(JSON.parse(legacy.s)):(load(myUid)||empty());
-  myNome=myNome||((curUser&&curUser.displayName)||'Jogador').split(' ')[0].slice(0,24);
+  myNome=nomeAtual();S.nome=S.nome||myNome;
   S.t=Date.now();saveLocal();docs.set(myUid,{nome:myNome,t:S.t,S});view=myUid;push()}
 
 /* ---------- janelas ---------- */
@@ -633,7 +634,7 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a=info]');if(b&&ro){const c=b.closest('.mv');if(c)c.classList.toggle('open')}});
 function numFormName(){openM('<h3>Nome da sua aba</h3><form id="nf"><div class="fd">Nome que os outros veem<input id="n-nm" maxlength="24" required value="'+esc(myNome)+'" placeholder="Ex.: Vini"></div><div class="bt"><button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
-  $('#nf').onsubmit=ev=>{ev.preventDefault();const v=$('#n-nm').value.trim();if(!v)return;myNome=v;closeM();commit();refresh()}}
+  $('#nf').onsubmit=ev=>{ev.preventDefault();const v=$('#n-nm').value.trim();if(!v)return;myNome=v;S.nome=v;closeM();commit();refresh()}}
 $('#ov').addEventListener('click',ev=>{if(ev.target.id==='ov')closeM()});
 document.addEventListener('keydown',ev=>{
   if(ev.key==='Escape'&&$('#ov').classList.contains('on'))return closeM();
@@ -702,7 +703,7 @@ function burst(ev){if(simple())return;for(let i=0;i<7;i++)part(em(),'pop',900,ev
 document.addEventListener('mousedown',ev=>{if(ev.target.closest('.tb2'))ev.preventDefault()});
 document.addEventListener('paste',ev=>{if(ev.target.closest&&ev.target.closest('.ne')){ev.preventDefault();document.execCommand('insertText',false,ev.clipboardData.getData('text/plain'))}});
 document.addEventListener('focusout',ev=>{const n=ev.target.closest&&ev.target.closest('.ne');if(!n||ro)return;const m=S.moves.find(v=>v.id===n.closest('.mv').dataset.id),h=clean(n.innerHTML);
-  if(m&&h!==clean(m.note||'')){snap();m.note=h;S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:myNome,t:S.t,S});clearTimeout(saveT);saveT=setTimeout(push,250)}});
+  if(m&&h!==clean(m.note||'')){snap();m.note=h;S.t=Date.now();saveLocal();if(FB_OK&&myUid)docs.set(myUid,{nome:nomeAtual(),t:S.t,S});clearTimeout(saveT);saveT=setTimeout(push,250)}});
 document.addEventListener('change',ev=>{if(ev.target.id==='ttl'&&!ro){const v=ev.target.value.trim().slice(0,40);if(v!==PF(S).name){snap();PF(S).name=v;commit()}}});
 let mt=0;document.addEventListener('mousemove',ev=>{
   [...$('#bg').children].forEach(s=>{const r=s.getBoundingClientRect(),dx=r.left+r.width/2-ev.clientX,dy=r.top+r.height/2-ev.clientY,d=Math.hypot(dx,dy)||1;
@@ -818,10 +819,10 @@ else{refresh();
       qs.forEach(d=>{const v=d.data();if(d.id==='principal'){legacy=v;return}seen.add(d.id);
         let st;try{st=fix(JSON.parse(v.s))}catch(e){st=empty()}docs.set(d.id,{nome:String(v.nome||'Jogador').slice(0,24),t:v.t||0,S:st})});
       for(const id of [...docs.keys()])if(!seen.has(id)&&id!==myUid)docs.delete(id);
-      if(myUid&&docs.has(myUid)){const mine=docs.get(myUid);
+      if(myUid&&docs.has(myUid)){const mine=docs.get(myUid);if(!myNome)myNome=mine.S.nome||mine.nome;
         if(mine.t>(S.t||0)||(!S.moves.length&&!S.styles.length&&mine.S.moves.length)){S=fix(clone(mine.S));myNome=mine.nome;saveLocal()}
         else if(mine.t<(S.t||0)&&creating===false){creating=true;push()}
-        docs.set(myUid,{nome:myNome||mine.nome,t:S.t,S})}
+        docs.set(myUid,{nome:nomeAtual(),t:S.t,S})}
       colKnown=true;
       const nv=docs.get(view);if(before&&nv&&nv!==oldV)flash=new Set(nv.S.moves.filter(m=>ready(m)&&!before.has(m.id)).map(m=>m.id));
       ensureMine();refresh()},
@@ -829,7 +830,7 @@ else{refresh();
     U.onAuthStateChanged(auth,u=>{const was=myUid;curUser=u;myUid=u?u.uid:null;isDono=!!(u&&u.email&&u.email.toLowerCase()===DONO);
       if(myUid!==was){hist=[];saveErr='';creating=false}
       if(u){const mine=docs.get(myUid);S=load(myUid)||empty();
-        if(mine&&mine.t>=(S.t||0)){S=fix(clone(mine.S));myNome=mine.nome}else if(mine){myNome=mine.nome;creating=true;push()}
+        if(mine&&mine.t>=(S.t||0)){S=fix(clone(mine.S));myNome=mine.S.nome||mine.nome}else if(mine){myNome=mine.S.nome||mine.nome;creating=true;push()}
         if(!(firstAuth&&view&&view!==myUid))view=myUid}
       else{S=empty();myNome=''}
       firstAuth=false;ensureMine();refresh()});
