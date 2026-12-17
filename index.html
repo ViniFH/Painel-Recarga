@@ -337,6 +337,13 @@ body[data-vis=notas] main{padding-left:max(2vw,10px);padding-right:max(2vw,10px)
 </style>
 <style>
 .hb.vw{align-items:center}
+.rq{flex:none;font:700 11px Inter,sans-serif;padding:1px 6px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap;cursor:help}
+.rq.on{border-color:var(--ok);color:var(--ok)}
+.rqg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.rqi{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px;cursor:pointer}
+.rqi input{width:18px;height:18px;flex:none}.rqi:has(input:checked){border-color:var(--acc)}
+.fxb{display:flex;align-items:baseline;justify-content:center;gap:10px;padding:6px 18px;border:2px solid var(--gd,var(--acc));border-radius:12px;background:color-mix(in srgb,var(--bg) 70%,transparent);box-shadow:0 0 18px var(--glow,transparent)}
+.fxb span{font-size:13px;color:var(--mute);text-transform:none}.fxb b{font:700 30px/1 "Chakra Petch",sans-serif;color:var(--acc)}.fxb small{color:var(--mute)}
 .gb.mst{background:#e0a100;color:#1a1208}.gb.mst:hover{background:#f0b400}.mst2{color:#e0a100;font-weight:600}
 body:has(.mst2) .bar0{box-shadow:inset 0 -4px 0 #e0a100,0 6px 20px #0003}.ovl{width:100%;text-align:center;font-size:13px;color:var(--mute)}
 </style>
@@ -359,7 +366,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const clone=o=>JSON.parse(JSON.stringify(o));
 const empty=()=>({v:1,t:0,styles:[],moves:[],cnt:{turno:0,esquiva:0,ataque:0}});
 function fix(s){if(!s||!Array.isArray(s.moves))return empty();s.styles=s.styles||[];s.cnt=s.cnt||{turno:0,esquiva:0,ataque:0};
-  for(const m of s.moves){m.cost=+m.cost||0;if(!(m.max>=0))m.max=1}
+  for(const m of s.moves){m.cost=+m.cost||0;if(!(m.max>=0))m.max=1;if(!Array.isArray(m.req))m.req=[];if(m.reqUse===undefined)m.reqUse=true}
+  s.hid=Array.isArray(s.hid)?s.hid:[];s.hstep=+s.hstep>0?+s.hstep:300;
   for(const st of s.styles){if(st.res&&!st.res.nome)st.res.nome='Energia'}
   for(const m of s.moves)m.img=cleanImg(m.img);
   const p=s.perfil=Object.assign({name:'',img:'',th:'cyber',lay:'img',vis:'cards'},s.perfil);if(p.lay!=='simples')p.lay='img';if(p.vis!=='notas')p.vis='cards';p.name=String(p.name||'').slice(0,40);p.img=cleanImg(p.img);if(!/^(demon|angel|summer|night|macabre|cute|nature|apoc|cyber|yeiku)$/.test(p.th))p.th='cyber';return s}
@@ -392,6 +400,14 @@ async function push(){if(!FB_OK||!myUid||!fb)return;if(writing){again=true;retur
 const stOf=(Q,m)=>Q.styles.find(s=>s.id===m.style);
 const resOf=(Q,m)=>{const s=stOf(Q,m);return s&&s.res?s.res:null};
 const resOk=(Q,m)=>{const r=resOf(Q,m);return !r||!(m.cost>0)||r.cur>=m.cost};
+/* combo: habilidades que precisam de outras carregadas */
+const reqList=(Q,m)=>(m.req||[]).map(id=>Q.moves.find(x=>x.id===id)).filter(Boolean);
+const reqMiss=(Q,m)=>reqList(Q,m).filter(x=>!ready(x));
+const okFull=(Q,m)=>resOk(Q,m)&&!reqMiss(Q,m).length;
+function faltaTxt(Q,m){if(!resOk(Q,m))return 'Falta '+resOf(Q,m).nome.toLowerCase();const f=reqMiss(Q,m);return f.length?'Precisa: '+f.map(x=>x.name).join(', '):''}
+function reqTag(Q,m){const l=reqList(Q,m);if(!l.length)return '';const n=l.filter(ready).length;
+  return '<span class="rq'+(n===l.length?' on':'')+'" title="Precisa carregadas: '+esc(l.map(x=>x.name+(ready(x)?' ✓':' ✗')).join(', '))+'">combo '+n+'/'+l.length+'</span>'}
+const hidSet=Q=>new Set(Q.hid||[]);
 
 /* ---------- regras de recarga ---------- */
 function conv(m){const x=m.ex;if(m.max<=0)return;if(x&&x.type==='cargas'){while(m.cur>=m.max&&x.cur<x.max){x.cur++;m.cur-=m.max}if(x.cur>=x.max)m.cur=Math.min(m.cur,m.max)}}
@@ -401,9 +417,9 @@ function add(m,n,manual){const x=m.ex;if(m.max<=0)return;
   m.cur=clamp(m.cur+n,0,m.max);conv(m)}
 function ready(m){const x=m.ex;if(m.info)return false;if(!x)return m.cur>=m.max;if(x.type==='cargas')return x.cur>0;if(x.type==='dur')return !m.active&&m.cur>=m.max;return m.cur>=m.max&&x.cur>0}
 const durOn=m=>m.ex&&m.ex.type==='dur'&&m.active;
-const canUse=(Q,m)=>durOn(m)||(ready(m)&&resOk(Q,m));
+const canUse=(Q,m)=>durOn(m)||(ready(m)&&okFull(Q,m));
 function useLabel(Q,m){const x=m.ex;
-  if(!durOn(m)&&ready(m)&&!resOk(Q,m))return'Falta '+resOf(Q,m).nome.toLowerCase();
+  if(!durOn(m)&&ready(m)&&!okFull(Q,m))return faltaTxt(Q,m);
   if(!x)return'Usar';if(x.type==='cargas')return'Usar carga';if(x.type==='usos')return'Executar';return m.active?'Encerrar':'Ativar'}
 function doUse(m){const x=m.ex;   /* devolve true quando o movimento foi de fato usado (para cobrar o custo) */
   if(!x){if(m.cur>=m.max){m.cur=0;return true}return false}
@@ -432,32 +448,32 @@ function cleanImg(u){u=String(u||'');return /^(https?:\/\/|data:image\/)/.test(u
 function clean(h){const t=document.createElement('template');t.innerHTML=h;t.content.querySelectorAll('*').forEach(e=>{if(!/^(B|I|U|S|SPAN|DIV|BR|P|STRONG|EM|FONT)$/.test(e.tagName)){e.replaceWith(...e.childNodes);return}[...e.attributes].forEach(a=>{if(a.name!=='style')e.removeAttribute(a.name)});if(/url|expression|@/i.test(e.style.cssText))e.removeAttribute('style')});return t.innerHTML}
 function noteBox(m){return '<div class="nt">'+(ro?'':TBAR)+'<div class="ne" contenteditable="'+(ro?'false':'true')+'" data-ph="'+(ro?'':'Anotações…')+'">'+clean(m.note||'')+'</div></div>'}
 function simpleCard(m,Q){
-  const x=m.ex,r=ready(m),ok=resOk(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
+  const x=m.ex,r=ready(m),ok=okFull(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
   if(x){const lab=x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':(m.active?'Ativo':'Duração')+' · conta '+TR[x.trig].toLowerCase();
     const p=x.max<=12?'<span class="pips">'+Array.from({length:x.max},(_,i)=>'<i class="'+(i<x.cur?'on':'')+'"></i>').join('')+'</span>':'';
     exh='<div class="ex'+(m.active?' live':'')+'"><span>'+lab+'</span>'+p+'<b>'+x.cur+'/'+x.max+'</b></div>'}
   const pronto=r&&ok,cost=rs&&m.cost>0?'<span class="cost">'+m.cost+' '+esc(rs.nome.toLowerCase())+'</span>':'';
   return '<article class="mv'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
-   +'<div class="top"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+cost+(m.max>0?'<span class="chip '+esc(m.trig)+'">'+(TR[m.trig]||'')+'</span>':'')+'</div>'
+   +'<div class="top"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+cost+reqTag(Q,m)+(m.max>0?'<span class="chip '+esc(m.trig)+'">'+(TR[m.trig]||'')+'</span>':'')+'</div>'
    +(m.desc?'<p class="ds">'+esc(m.desc)+'</p>':'')
-   +(m.max>0?'<div class="num"><b>'+m.cur+'</b><span>/ '+m.max+'</span>'+(pronto?'<em>Pronto</em>':r&&!ok?'<em style="color:var(--res)">Falta '+esc(rs.nome.toLowerCase())+'</em>':m.keep?'<em style="color:var(--mute)">acumula entre lutas</em>':'')+'</div><div class="pb"><i style="width:'+pct+'%"></i></div>'
-     :'<div class="num"><span>Sem recarga</span>'+(pronto?'<em>Pronto</em>':'<em style="color:var(--res)">Falta '+esc(rs?rs.nome.toLowerCase():'')+'</em>')+'</div>')
+   +(m.max>0?'<div class="num"><b>'+m.cur+'</b><span>/ '+m.max+'</span>'+(pronto?'<em>Pronto</em>':r&&!ok?'<em style="color:var(--res)">'+esc(faltaTxt(Q,m))+'</em>':m.keep?'<em style="color:var(--mute)">acumula entre lutas</em>':'')+'</div><div class="pb"><i style="width:'+pct+'%"></i></div>'
+     :'<div class="num"><span>Sem recarga</span>'+(pronto?'<em>Pronto</em>':'<em style="color:var(--res)">'+esc(faltaTxt(Q,m))+'</em>')+'</div>')
    +exh+(m.note||!ro?noteBox(m):'')
    +'<div class="act0">'+(m.max>0?'<button class="sq" data-a="dec" aria-label="Tirar 1 ponto">−</button><button class="sq" data-a="inc" aria-label="Somar 1 ponto">+</button>':'')+'<button class="use" data-a="use"'+(canUse(Q,m)?'':' disabled')+'>'+esc(useLabel(Q,m))+'</button><button data-a="adj" title="Ajustar valores">Ajustar</button><button class="sq" data-a="edit" aria-label="Editar movimento">✎</button></div></article>'}
 function card(m,Q){
   if(m.info)return infoCard(m);
   if(simple())return simpleCard(m,Q);
-  const x=m.ex,r=ready(m),ok=resOk(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
+  const x=m.ex,r=ready(m),ok=okFull(Q,m),rs=resOf(Q,m),pct=m.max>0?clamp(m.cur/m.max*100,0,100):100;let exh='';
   if(x){const lab=x.type==='cargas'?'Cargas':x.type==='usos'?'Usos':(m.active?'Ativo':'Duração')+' · conta '+TR[x.trig].toLowerCase();
     const p=x.max<=12?'<span class="pips">'+Array.from({length:x.max},(_,i)=>'<i class="'+(i<x.cur?'on':'')+'"></i>').join('')+'</span>':'';
     exh='<div class="ex'+(m.active?' live':'')+'"><span>'+lab+'</span>'+p+'<b>'+x.cur+'/'+x.max+'</b></div>'}
   const pronto=r&&ok,cost=rs&&m.cost>0?'<span class="cost">'+m.cost+' '+esc(rs.nome.toLowerCase())+'</span>':'';
   return '<article class="mv'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
-   +'<div class="bn"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+cost+'</div>'
+   +'<div class="bn"><span class="nm">'+esc(m.name)+'</span>'+(m.desc?'<button class="qi" data-a="info" aria-label="Ver descrição">?</button>':'')+cost+reqTag(Q,m)+'</div>'
    +'<div class="cc tl" title="Recarga atual">'+(m.max>0?m.cur:'—')+'</div><div class="cc tr" title="'+(m.max>0?'Carrega com '+(TR[m.trig]||'').toLowerCase():'Sem recarga')+'">'+(m.max>0?(TR[m.trig]||'?')[0]:'—')+'</div>'
    +'<button class="art'+(m.img?'':' no')+'" data-x="art"'+(ro?' disabled':'')+' aria-label="Imagem da habilidade" style="background-image:'+esc(bg(m.img))+'"></button>'
    +'<div class="rb">'+(m.max>0?'<div class="pb"><i style="width:'+pct+'%"></i></div><span class="rn">'+m.cur+'/'+m.max+'</span>':'<span class="rn">Sem recarga</span>')+'</div>'
-   +(r&&!ok?'<small class="kp" style="margin:0 12px">Falta '+esc(rs.nome.toLowerCase())+'</small>':m.max>0&&m.keep?'<small class="kp" style="margin:0 12px">acumula entre lutas</small>':'')
+   +(r&&!ok?'<small class="kp" style="margin:0 12px">'+esc(faltaTxt(Q,m))+'</small>':m.max>0&&m.keep?'<small class="kp" style="margin:0 12px">acumula entre lutas</small>':'')
    +(m.desc?'<p class="ds">'+esc(m.desc)+'</p>':'')+exh
    +'<div class="nt">'+(ro?'':TBAR)+'<div class="ne" contenteditable="'+(ro?'false':'true')+'" data-ph="'+(ro?'':'Anotações…')+'">'+clean(m.note||'')+'</div></div>'
    +'<div class="act0">'+(m.max>0?'<button class="sq" data-a="dec" aria-label="Tirar 1 ponto">−</button><button class="sq" data-a="inc" aria-label="Somar 1 ponto">+</button>':'')+'<button class="use" data-a="use"'+(canUse(Q,m)?'':' disabled')+'>'+esc(useLabel(Q,m))+'</button><button data-a="adj" title="Ajustar valores">Ajustar</button><button class="sq" data-a="edit" aria-label="Editar movimento">✎</button></div>'
@@ -471,11 +487,11 @@ function resLine(st){const r=st.res;
    +'<button data-a="rdec" aria-label="Tirar 1">−</button><button data-a="rinc" aria-label="Somar 1">+</button><button data-a="radj" aria-label="Ajustar">✎</button></div>'}
 function noteLine(m,Q){
   if(m.info)return '<div class="ln nf" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'><span class="v">•</span><span class="n">'+esc(m.name)+'</span><button data-a="edit" aria-label="Editar">✎</button></div>';
-  const x=m.ex,r=ready(m),ok=resOk(Q,m),can=canUse(Q,m),pronto=r&&ok;
+  const x=m.ex,r=ready(m),ok=okFull(Q,m),can=canUse(Q,m),pronto=r&&ok;
   const lab=durOn(m)?'Parar':x&&x.type==='dur'?'Ativar':'Usar';
   return '<div class="ln'+(pronto?' rdy':'')+(m.active?' act':'')+(flash.has(m.id)?' fl':'')+'" data-id="'+esc(m.id)+'"'+(m.desc?' data-desc="'+esc(m.desc)+'"':'')+'>'
    +'<span class="v">'+(m.max>0?m.cur+'/'+m.max:'—')+(x?'<i> = '+x.cur+'/'+x.max+'</i>':'')+'</span>'
-   +'<span class="n" title="'+esc(m.name)+'">'+(m.active?'<i>ativo · </i>':'')+esc(m.name)+(m.cost>0?' <i>('+m.cost+')</i>':'')+(m.max>0?' <i class="tg">'+(TR[m.trig]||'?')[0]+'</i>':'')+'</span>'
+   +'<span class="n" title="'+esc(m.name)+'">'+(m.active?'<i>ativo · </i>':'')+esc(m.name)+(m.cost>0?' <i>('+m.cost+')</i>':'')+(m.max>0?' <i class="tg">'+(TR[m.trig]||'?')[0]+'</i>':'')+'</span>'+reqTag(Q,m)
    +(m.max>0?'<button data-a="dec" aria-label="Tirar 1 ponto">−</button><button data-a="inc" aria-label="Somar 1 ponto">+</button>':'')
    +'<button class="u" data-a="use"'+(can?'':' disabled')+' title="'+esc(useLabel(Q,m))+'">'+lab+'</button><button data-a="edit" aria-label="Editar">✎</button></div>'}
 function emptyBox(h,p,btn){$('#app').innerHTML='<div class="empty"><h2>'+h+'</h2><p>'+p+'</p>'+(btn||'')+'</div>'}
@@ -487,11 +503,12 @@ function render0(){const Q=P();
   if(ro&&!Q.moves.length&&!Q.styles.length)return emptyBox(esc(nome)+' ainda não montou o painel','Quando os movimentos forem criados, aparecem aqui sozinhos.');
   if(!Q.moves.length&&!Q.styles.length)return emptyBox('Nenhum movimento ainda','Crie um estilo (como "Espada" ou "Clover") e coloque os movimentos dentro dele,<br>ou adicione movimentos direto.','<button data-a="newStyle">+ Estilo</button><button data-a="newMove">+ Movimento</button>');
   const ids=new Set(Q.styles.map(s=>s.id));
-  const groups=Q.styles.map(s=>({s,ms:Q.moves.filter(m=>m.style===s.id)}));
-  const loose=Q.moves.filter(m=>!ids.has(m.style));
+  const hs=hidSet(Q),vis=Q.moves.filter(m=>!hs.has(m.id));
+  const groups=Q.styles.map(s=>({s,ms:vis.filter(m=>m.style===s.id)}));
+  const loose=vis.filter(m=>!ids.has(m.style));
   if(loose.length)groups.push({s:{id:'',name:'Sem estilo'},ms:loose});
   if(PE(Q).vis==='notas'){$('#app').innerHTML='<div class="nb">'+groups.map(({s,ms})=>(s.res?resLine(s):'')+ms.map(m=>noteLine(m,Q)).join('')).join('')+'</div>';flash.clear();return}
-  $('#app').innerHTML=groups.map(({s,ms})=>{const rc=ms.filter(m=>ready(m)&&resOk(Q,m)).length;
+  $('#app').innerHTML=groups.map(({s,ms})=>{const rc=ms.filter(m=>ready(m)&&okFull(Q,m)).length;
     return '<section class="sec'+(s.col?' col':'')+'" data-sid="'+esc(s.id)+'"><div class="sh"><h2 data-a="fold"><span class="cv">▼</span>'+esc(s.name)+(rc?' <span class="rc">'+rc+' pronto'+(rc>1?'s':'')+'</span>':'')+'</h2>'
      +'<button class="lk" data-a="newMove">+ Movimento</button><button class="lk" data-a="newInfo">+ Descrição</button>'+(s.id?'<button class="lk" data-a="editStyle">Editar estilo</button>':'')+resBar(s)+'</div>'
      +'<div class="grid">'+(ms.length?ms.map(m=>card(m,Q)).join(''):'<p style="color:var(--mute);margin:0">Nenhum movimento neste estilo.</p>')+'</div></section>'}).join('')
@@ -551,6 +568,10 @@ function moveForm(m,styleId){
    +'<div class="exb"><div class="fd">Contador depois do "="<small>Opcional</small><select id="f-ext">'+opt('','Nenhum',x.type)+opt('cargas','Acumula cargas (ex.: Parry 0/2)',x.type)+opt('usos','Usos gastos ao executar (ex.: Megaton 4/4)',x.type)+opt('dur','Duração depois de ativar (ex.: 30/30 esquivas)',x.type)+'</select></div>'
    +'<div id="exf"><div class="two"><div class="fd">Máximo<input id="f-exmax" type="number" min="1" value="'+x.max+'"></div><div class="fd" id="exst">Começa em<input id="f-exstart" type="number" min="0" value="'+x.start+'"></div></div>'
    +'<div class="fd" id="exdt">A duração diminui a cada<select id="f-extrig">'+TK.map(k=>opt(k,TR[k],x.trig)).join('')+'</select></div></div></div>'
+   +(()=>{const others=S.moves.filter(x=>!x.info&&(!m||x.id!==m.id));if(!others.length)return '';const sel=new Set(e.req||[]);
+      return '<div class="exb"><div class="fd">Precisa de outras habilidades carregadas (combo)<small>Opcional — ex.: Impacto Cruzado precisa dos 3 cortes</small></div><div class="rqg">'
+      +others.map(x=>'<label class="rqi"><input type="checkbox" class="f-req" value="'+esc(x.id)+'"'+(sel.has(x.id)?' checked':'')+'><span>'+esc(x.name)+'</span></label>').join('')+'</div>'
+      +'<label class="ck" style="margin:10px 0 0"><input type="checkbox" id="f-requse"'+(e.reqUse===false?'':' checked')+'><span>Ao usar, gasta também as habilidades necessárias<br><small style="color:var(--mute)">O custo de energia é só o deste movimento</small></span></label></div>'})()
    +'<label class="ck"><input type="checkbox" id="f-keep"'+(e.keep?' checked':'')+'><span>Acumula de luta para luta<br><small style="color:var(--mute)">"Restaurar padrão" não zera este movimento (ex.: Terminação Absoluta)</small></span></label>'
    +'<div class="fd">Descrição<small>Opcional — aparece ao passar o mouse</small><textarea id="f-desc" rows="3" maxlength="600">'+esc(e.desc)+'</textarea></div>'
    +'<p class="err" id="ferr"></p><div class="bt">'+(m?'<button type="button" class="dg" data-a="delMove">Excluir</button>':'')+'<button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
@@ -567,7 +588,7 @@ function moveForm(m,styleId){
     const start=max===0?0:$('#f-full').checked?max:clamp(parseInt($('#f-start').value,10)||0,0,max);
     let ex=null;
     if(t){const xm=Math.max(1,parseInt($('#f-exmax').value,10)||1);ex={type:t,max:xm,start:t==='dur'?xm:clamp(parseInt($('#f-exstart').value,10)||0,0,xm),trig:$('#f-extrig').value,cur:0}}
-    snap();const d={name,style:$('#f-st').value,trig:document.querySelector('input[name=tg]:checked').value,max,start,keep:$('#f-keep').checked,desc:$('#f-desc').value.trim(),ex,cost:Math.max(0,parseInt($('#f-cost').value,10)||0)};
+    snap();const d={name,style:$('#f-st').value,trig:document.querySelector('input[name=tg]:checked').value,max,start,keep:$('#f-keep').checked,desc:$('#f-desc').value.trim(),ex,cost:Math.max(0,parseInt($('#f-cost').value,10)||0),req:[...document.querySelectorAll('.f-req:checked')].map(i=>i.value),reqUse:$('#f-requse')?$('#f-requse').checked:true};
     if(m){const sameEx=m.ex&&ex&&m.ex.type===ex.type;Object.assign(m,d);m.cur=clamp(m.cur,0,max);
       if(ex)ex.cur=sameEx?clamp(e.ex.cur,0,ex.max):ex.start;if(!ex||ex.type!=='dur')m.active=false;if(m.active&&ex)ex.cur=clamp(e.ex.cur,0,ex.max);conv(m)}
     else{const nm=Object.assign({id:uid(),cur:start,active:false},d);if(ex)ex.cur=ex.start;conv(nm);S.moves.push(nm)}
@@ -593,6 +614,15 @@ function styleForm(s){editingStyle=s;const r=s&&s.res||{type:'',nome:'Energia',m
       res={type:t,nome,max:mx,start,cur:old&&old.type===t?(mx?Math.min(old.cur,mx):old.cur):start}}
     snap();if(s){s.name=n;s.res=res}else S.styles.push({id:uid(),name:n,col:false,res});closeM();commit()}}
 
+function hidForm(){const hs=hidSet(S),list=S.moves.filter(x=>!x.info);
+  openM('<h3>Ocultar habilidades</h3><p style="margin-top:0;color:var(--mute);font-size:15px">As ocultas somem da tela, mas continuam carregando normalmente. Cada uma bloqueada dá força extra.</p>'
+   +'<div class="rqg" style="max-height:46vh;overflow:auto">'+list.map(x=>'<label class="rqi"><input type="checkbox" class="h-sel" value="'+esc(x.id)+'"'+(hs.has(x.id)?' checked':'')+'><span>'+(x.max>0?x.cur+'/'+x.max+' ':'')+esc(x.name)+'</span></label>').join('')+'</div>'
+   +'<div class="two" style="margin-top:12px"><div class="fd">Força por habilidade oculta<input id="h-step" type="number" min="1" value="'+(S.hstep||300)+'"></div><div class="fd">Total agora<b id="h-tot" style="font:700 26px Chakra Petch,sans-serif;padding-top:6px"></b></div></div>'
+   +'<div class="bt"><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="h-ok">Salvar</button></div>');
+  const tot=()=>{$('#h-tot').textContent='+'+document.querySelectorAll('.h-sel:checked').length*(parseInt($('#h-step').value,10)||0)};tot();
+  $('#box').onchange=tot;$('#h-step').oninput=tot;
+  $('#h-ok').onclick=()=>{snap();S.hid=[...document.querySelectorAll('.h-sel:checked')].map(i=>i.value);S.hstep=Math.max(1,parseInt($('#h-step').value,10)||300);closeM();commit();
+    toast(S.hid.length?S.hid.length+' oculta(s) · força extra +'+S.hid.length*S.hstep:'Nenhuma habilidade oculta')}}
 function numForm(title,label,val,max,quick,onSave){
   openM('<h3>'+esc(title)+'</h3><form id="af"><div class="fd">'+esc(label)+'<input id="a-c" type="number" min="0"'+(max?' max="'+max+'"':'')+' value="'+val+'"><div class="qa">'+quick.map(q=>'<button type="button" data-q="'+q+'">'+(q==='max'?'Encher':q==='0'?'Zerar':(q>0?'+':'')+q)+'</button>').join('')+'</div></div>'
    +'<div class="bt"><button type="button" data-a="close">Cancelar</button><button class="pr" type="submit">Salvar</button></div></form>');
@@ -638,7 +668,7 @@ document.addEventListener('click',ev=>{
   if(a==='import'){try{const d=JSON.parse($('#b-t').value);if(!Array.isArray(d.moves))throw 0;snap();S=fix(d);closeM();commit();toast('Backup importado')}catch(e){$('#berr').textContent='Esse texto não é um backup válido.'}return}
   if(a==='wipe')return confirmM('Apagar tudo?','Todos os estilos e movimentos somem. Dá para desfazer logo em seguida.','Apagar',()=>{snap();S=empty();commit()});
   if(a==='delStyle'){const id=editingStyle;if(id){snap();S.styles=S.styles.filter(s=>s!==id);S.moves.forEach(mm=>{if(mm.style===id.id)mm.style=''});closeM();commit()}return}
-  if(a==='delMove'){if(editing){snap();S.moves=S.moves.filter(x=>x!==editing);closeM();commit()}return}
+  if(a==='delMove'){if(editing){snap();const did=editing.id;S.moves=S.moves.filter(x=>x!==editing);S.moves.forEach(x=>{if(x.req)x.req=x.req.filter(i=>i!==did)});S.hid=(S.hid||[]).filter(i=>i!==did);closeM();commit()}return}
   if(st&&st.res&&(a==='rinc'||a==='rdec'||a==='radj')){const r=st.res;
     if(a==='radj')return numForm('Ajustar '+r.nome,r.nome+(r.max?' (0 a '+r.max+')':''),r.cur,r.max,r.max?[1,5,-5,'max','0']:[1,5,10,-1,'0'],v=>{r.cur=v});
     snap();r.cur=a==='rinc'?(r.max?Math.min(r.max,r.cur+1):r.cur+1):Math.max(0,r.cur-1);return commit()}
@@ -647,7 +677,8 @@ document.addEventListener('click',ev=>{
   if(a==='inc'){snap();add(m,1,true);return commit()}
   if(a==='dec'){snap();if(m.cur>0)m.cur--;else if(m.ex&&m.ex.type==='cargas'&&m.ex.cur>0){m.ex.cur--;m.cur=m.max-1}return commit()}
   if(a==='use'){const r=resOf(S,m);if(!durOn(m)&&!resOk(S,m))return toast('Falta '+r.nome.toLowerCase()+': precisa de '+m.cost+', tem '+r.cur);
-    snap();if(doUse(m)&&r&&m.cost>0)r.cur=Math.max(0,r.cur-m.cost);return commit()}
+    if(!durOn(m)&&reqMiss(S,m).length)return toast(faltaTxt(S,m));
+    snap();const reqs=reqList(S,m);if(doUse(m)){if(r&&m.cost>0)r.cur=Math.max(0,r.cur-m.cost);if(m.reqUse!==false)reqs.forEach(doUse)}return commit()}
   if(a==='adj')return adjForm(m);
   if(a==='edit'){editing=m;return m.info?infoForm(m):moveForm(m)}
 });
@@ -705,11 +736,11 @@ function syncTh(t){const b=document.body;if(!TH[t])t='cyber';
 function hero(){const h=$('#hero');
   if(FB_OK&&(!colKnown||!view)){h.innerHTML='';heroKey='';return}
   const f=PE(P()),nome=FB_OK&&docs.get(view)?docs.get(view).nome:'';syncTh(f.th);
-  const key=[ro,view,editUid,isMestre,ovOn(),f.name,f.img,f.th,f.lay,f.vis,nome,document.body.dataset.th].join('|');
+  const Qh=P(),hn=(Qh.hid||[]).length;const key=[ro,view,editUid,isMestre,isDono,hn,Qh.hstep,ovOn(),f.name,f.img,f.th,f.lay,f.vis,nome,document.body.dataset.th].join('|');
   if(key===heroKey||(document.activeElement&&document.activeElement.id==='ttl'))return;heroKey=key;
   h.innerHTML='<div class="hr">'+(f.lay==='simples'?'':'<button class="av" data-x="av"'+(ro?' disabled':'')+' aria-label="Trocar foto de fundo"><i class="'+(f.img?'':'no')+'" style="background-image:'+esc(bg(f.img))+'"></i></button>')
    +'<div class="tc"><div class="tt"><input id="ttl" maxlength="40" value="'+esc(f.name)+'" placeholder="'+esc(nome||'Título da ficha')+'"'+(ro?' disabled':'')+' aria-label="Título da ficha"></div>'
-   +(isMestre&&ro&&view&&view!==myUid?'<div class="hb"><button class="gb mst" data-x="medit">✎ Modo edição</button></div>':'')+(editUid?'<div class="hb"><span class="ovl mst2">Modo mestre: editando a ficha de '+esc(editNome)+'</span><button class="gb mst" data-x="mexit">👁 Modo visualização</button></div>':'')+(ro?((FB_OK&&view)?'<div class="hb vw"><span class="ovl">Ver do meu jeito (só para mim):</span><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button>'+(ovOn()?'<button class="gb rs" data-x="vreset">Voltar ao original</button>':'')+'</div>':''):'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button></div>')+'</div></div>'}
+   +(isMestre&&ro&&view&&view!==myUid?'<div class="hb"><button class="gb mst" data-x="medit">✎ Modo edição</button></div>':'')+(editUid?'<div class="hb"><span class="ovl mst2">Modo mestre: editando a ficha de '+esc(editNome)+'</span><button class="gb mst" data-x="mexit">👁 Modo visualização</button></div>':'')+(ro?((FB_OK&&view)?'<div class="hb vw"><span class="ovl">Ver do meu jeito (só para mim):</span><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button>'+(ovOn()?'<button class="gb rs" data-x="vreset">Voltar ao original</button>':'')+'</div>':''):'<div class="hb"><button class="gb" data-x="th">Estilo: '+TH[f.th].n+'</button><button class="gb" data-x="lay" title="Trocar entre cartões com imagem e cartões simples">Layout: '+(f.lay==='simples'?'Simples':'Com imagens')+'</button><button class="gb" data-x="vis" title="Trocar entre cards e lista compacta">Visualização: '+(f.vis==='notas'?'Bloco de notas':'Cards')+'</button>'+(isDono&&!editUid?'<button class="gb" data-x="hid">Ocultar habilidades'+(hn?' ('+hn+')':'')+'</button>':'')+'</div>')+(hn?'<div class="fxb" title="'+hn+' habilidade(s) bloqueada(s) × '+Qh.hstep+'"><span>Força extra</span><b>+'+hn*Qh.hstep+'</b><small>'+hn+' bloqueada'+(hn>1?'s':'')+'</small></div>':'')+'</div></div>'}
 function render(){if(!FB_OK||(colKnown&&view)){const e=PE(P());document.body.dataset.lay=e.lay;document.body.dataset.vis=e.vis}render0();hero()}
 function fit(file,max,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72))};i.src=r.result};r.readAsDataURL(file)}
 function pick(cur,max,cb){openM('<h3>Imagem</h3><div class="fd">Do computador<input type="file" id="pf" accept="image/*"></div><div class="fd">Ou link direto da imagem (Pinterest etc.)<input id="pu" placeholder="https://i.pinimg.com/..." value="'+(/^http/.test(cur)?esc(cur):'')+'"></div><div class="bt"><button type="button" class="dg" id="pr">Remover</button><button type="button" data-a="close">Cancelar</button><button type="button" class="pr" id="pk">Usar link</button></div>');
@@ -728,6 +759,7 @@ document.addEventListener('click',ev=>{burst(ev);const b=ev.target.closest('[dat
     return}
   const x=b.dataset.x,cd=b.closest('.mv'),m=cd&&S.moves.find(v=>v.id===cd.dataset.id);
   if(x==='th')return themeM();
+  if(x==='hid')return hidForm();
   if(x==='vis'){snap();const p=PF(S);p.vis=p.vis==='notas'?'cards':'notas';heroKey='';commit();return toast(p.vis==='notas'?'Visualização: bloco de notas':'Visualização: cards')}
   if(x==='lay'){snap();const p=PF(S);p.lay=p.lay==='simples'?'img':'simples';heroKey='';commit();return toast(p.lay==='simples'?'Layout simples: sem imagens':'Layout com imagens')}
   if(x==='tp'){closeM();const p=PF(S);if(p.th!==b.dataset.t){snap();p.th=b.dataset.t;commit()}return}
@@ -874,4 +906,4 @@ else{refresh();
 }
 </script>
 </body>
-</html>
+</html>
